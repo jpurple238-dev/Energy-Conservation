@@ -65,6 +65,9 @@ const LEVEL2_ENERGY_CAP = 70;
 const LEVEL2_STARTING_ENERGY = 66;
 const LEVEL2_SURVIVAL_GOAL = 45;
 const LEVEL2_RECHARGE_AMOUNT = 8;
+const LEVEL3_ENERGY_CAP = 60;
+const LEVEL3_STARTING_ENERGY = 48;
+const LEVEL3_RESCUE_GOAL = 60;
 const PLAYER = { halfWidth: 13, topOffset: -34, bottomOffset: 16, speed: 175 };
 const SYSTEM_ORDER = ["oxygen", "lighting", "security", "heating", "communications"];
 const STAGES = {
@@ -198,13 +201,13 @@ function loadLevel2Unlock() {
   } catch {
     return false;
   }
+}
 
-  function loadLevel3Unlock() {
-    try {
-      return window.localStorage.getItem("haven07-level3-unlocked") === "true";
-    } catch {
-      return false;
-    }
+function loadLevel3Unlock() {
+  try {
+    return window.localStorage.getItem("haven07-level3-unlocked") === "true";
+  } catch {
+    return false;
   }
 }
 
@@ -250,6 +253,7 @@ function resetLevel1(showBriefing = true) {
   sceneEyebrow.textContent = "LEVEL 01 · GUIDED ORIENTATION · SECTOR 07";
   sceneTitle.textContent = "Keep the lights alive.";
   environmentPanel.hidden = true;
+  challengePanel.hidden = true;
   challengePanel.hidden = true;
   document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
     .forEach((button) => { button.hidden = true; });
@@ -342,6 +346,65 @@ function resetLevel2(showBriefing = true) {
   renderTutorialCallout();
 }
 
+function resetLevel3(showBriefing = true) {
+  levelLabel.textContent = "03";
+  sceneEyebrow.textContent = "LEVEL 03 · EMERGENCY RESCUE · SECTOR 07";
+  sceneTitle.textContent = "Hold until rescue.";
+  environmentPanel.hidden = false;
+  challengePanel.hidden = false;
+  document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
+    .forEach((button) => { button.hidden = false; });
+
+  game.level.currentLevel = 3;
+  game.elapsed = 0;
+  game.lastTimerSecond = -1;
+  game.lastHudSecond = -1;
+  game.efficientTime = 0;
+  game.conservationCredits = 0;
+  game.player = { x: 480, y: 390, facing: 1, walkTime: 0, moving: false };
+  game.nearbySystem = null;
+  game.systems = createInitialSystems();
+  game.systems.oxygen.startupCost = 14;
+  game.systems.oxygen.drainPerMinute = .6;
+  game.systems.lighting.startupCost = 10;
+  game.systems.lighting.drainPerMinute = .4;
+  game.systems.security.startupCost = 24;
+  game.systems.security.drainPerMinute = .8;
+  game.systems.heating.active = false;
+  game.systems.heating.startupCost = 0;
+  game.systems.heating.drainPerMinute = 1.0;
+  game.systems.communications.active = false;
+  game.systems.communications.startupCost = 8;
+  game.systems.communications.drainPerMinute = .4;
+  game.systems.temperature.active = true;
+  game.systems.temperature.drainPerMinute = 1.0;
+  game.systems.ventilation.active = false;
+  game.systems.ventilation.drainPerMinute = .6;
+  game.environment = { temperature: 12, airQuality: 70 };
+  game.level.stage = STAGES.MAINTAIN_SURVIVAL;
+  game.level.briefingOpen = showBriefing;
+  game.level.briefingIndex = 0;
+  game.level.seenSystems = new Set([SYSTEM_ORDER[0]]);
+  game.level.hasCompletedBriefing = !showBriefing;
+  game.level.survivalHoldTime = 0;
+  game.level.tutorialDismissed = false;
+  game.level.rescueGoal = LEVEL3_RESCUE_GOAL;
+  game.level.shortageActive = false;
+  game.level.emergencyFailure = null;
+  game.level.rechargeAvailable = false;
+  game.level.rechargeCollected = false;
+  game.energy = LEVEL3_STARTING_ENERGY;
+  game.feedback = "EMERGENCY · KEEP CRITICAL OPERATIONS ONLINE";
+
+  resultOverlay.hidden = true;
+  renderBriefing();
+  updateLevelProgression();
+  updateHud();
+  updateSurvivalTimer();
+  updateNearbySystem();
+  renderTutorialCallout();
+}
+
 const stars = Array.from({ length: 46 }, (_, index) => ({
   x: (index * 197 + 61) % WORLD.width,
   y: (index * 83 + 19) % 205,
@@ -388,6 +451,16 @@ function areAllOptionalsOffline() {
 }
 
 function areSurvivalConditionsMet() {
+  if (game.level.currentLevel === 3) {
+    return game.energy > 0 &&
+      game.systems.oxygen.active &&
+      game.systems.security.active &&
+      game.systems.lighting.active &&
+      !game.systems.communications.active &&
+      game.environment.temperature >= 14 &&
+      game.environment.airQuality >= 85 &&
+      game.level.emergencyFailure === null;
+  }
   if (game.level.currentLevel === 2) {
     return game.energy > 0 &&
       areAllEssentialsOnline() &&
@@ -404,6 +477,7 @@ function areSurvivalConditionsMet() {
 }
 
 function getEnergyCap() {
+  if (game.level.currentLevel === 3) return LEVEL3_ENERGY_CAP;
   return game.level.currentLevel === 2 ? LEVEL2_ENERGY_CAP : MAX_ENERGY;
 }
 
@@ -424,7 +498,28 @@ function updateLevelProgression() {
     return;
   }
 
-  if (level.currentLevel === 2) {
+  if (level.currentLevel === 3) {
+    if (!areSurvivalConditionsMet()) {
+      level.survivalHoldTime = 0;
+      game.feedback = "RESCUE HOLD PAUSED · PRIORITIZE CRITICAL SYSTEMS";
+    } else if (level.survivalHoldTime >= LEVEL3_RESCUE_GOAL) {
+      level.stage = STAGES.COMPLETE;
+      showResultOverlay(true);
+      return;
+    }
+    renderMissionBanner();
+    return;
+  }
+
+  if (level.currentLevel === 3) {
+    const briefingEyebrow = briefingOverlay.querySelector(".overlay-eyebrow");
+    const briefingTitle = briefingOverlay.querySelector("#briefing-title");
+    const briefingLead = briefingOverlay.querySelector(".overlay-lead");
+    briefingEyebrow.textContent = "LEVEL 03 · EMERGENCY RESCUE";
+    briefingTitle.textContent = "Redistribute Power Until Rescue";
+    briefingLead.innerHTML =
+      "You start with <strong>48 / 60 kWh</strong>. Keep Oxygen, Lighting, and Security prioritized. Switch off unnecessary systems, restore failures, and hold for 60 seconds.";
+  } else if (level.currentLevel === 2) {
     const climateStable = game.systems.heating.active &&
       game.systems.temperature.active &&
       game.systems.ventilation.active &&
@@ -500,6 +595,35 @@ function renderMissionBanner() {
 
   missionBanner.classList.remove("is-complete", "is-warning");
   missionProgressWrap.hidden = level.stage !== STAGES.MAINTAIN_SURVIVAL;
+
+  if (level.currentLevel === 3) {
+    if (level.briefingOpen && !level.hasCompletedBriefing) {
+      missionStepBadge.textContent = "STEP 1 OF 2 · EMERGENCY BRIEF";
+      missionInstruction.textContent =
+        "Rescue arrives in 60 seconds. A 60 kWh cap and 48 kWh start require you to prioritize Oxygen, Lighting, and Security.";
+      return;
+    }
+    missionStepBadge.textContent = "RESCUE HOLD · 60 SECONDS";
+    const holdSeconds = Math.min(LEVEL3_RESCUE_GOAL, Math.floor(level.survivalHoldTime));
+    const percent = Math.min(100, (level.survivalHoldTime / LEVEL3_RESCUE_GOAL) * 100);
+    survivalHoldLabel.textContent = `${holdSeconds} / ${LEVEL3_RESCUE_GOAL}s`;
+    missionProgressFill.style.width = `${percent.toFixed(1)}%`;
+    missionProgressBar.setAttribute("aria-valuenow", String(holdSeconds));
+    missionChecklist.innerHTML =
+      `<span class="mission-check-item ${game.systems.oxygen.active && game.systems.security.active ? "is-done" : "is-alert"}">${game.systems.oxygen.active && game.systems.security.active ? "✓" : "!"} Life Support</span>` +
+      `<span class="mission-check-item ${game.systems.lighting.active ? "is-done" : "is-alert"}">${game.systems.lighting.active ? "✓" : "!"} Lighting</span>` +
+      `<span class="mission-check-item ${game.environment.temperature >= 14 && game.environment.airQuality >= 85 ? "is-done" : "is-alert"}">${game.environment.temperature >= 14 && game.environment.airQuality >= 85 ? "✓" : "!"} Climate/Air</span>` +
+      `<span class="mission-check-item ${game.level.emergencyFailure === null ? "is-done" : "is-alert"}">${game.level.emergencyFailure === null ? "✓" : "!"} Systems Stable</span>`;
+    if (areSurvivalConditionsMet()) {
+      missionInstruction.textContent =
+        "Critical operations stable. Redistribute limited power, keep communications off, and hold until rescue.";
+    } else {
+      missionBanner.classList.add("is-warning");
+      missionInstruction.textContent =
+        "Rescue hold paused. Restore Oxygen, Lighting, Security, temperature, and air quality; reactivate failed systems.";
+    }
+    return;
+  }
 
   if (level.currentLevel === 2) {
     if (level.briefingOpen && !level.hasCompletedBriefing) {
@@ -619,15 +743,22 @@ function renderMissionBanner() {
 
   if (level.stage === STAGES.COMPLETE || level.stage === STAGES.FREEPLAY) {
     missionBanner.classList.add("is-complete");
-    missionStepBadge.textContent = level.currentLevel === 2
-      ? (level.stage === STAGES.FREEPLAY ? "LEVEL 02 · FREEPLAY" : "LEVEL 02 · COMPLETE")
-      : (level.stage === STAGES.FREEPLAY ? "LEVEL 01 · FREEPLAY" : "LEVEL 01 · COMPLETE");
+    missionStepBadge.textContent =
+      level.currentLevel === 3
+        ? "LEVEL 03 · RESCUE COMPLETE"
+        : level.currentLevel === 2
+          ? (level.stage === STAGES.FREEPLAY ? "LEVEL 02 · FREEPLAY" : "LEVEL 02 · COMPLETE")
+          : (level.stage === STAGES.FREEPLAY ? "LEVEL 01 · FREEPLAY" : "LEVEL 01 · COMPLETE");
     missionChecklist.innerHTML =
-      level.currentLevel === 2
+      level.currentLevel === 3
+        ? `<span class="mission-check-item is-done">✓ Rescue Maintained</span><span class="mission-check-item is-done">✓ Critical Power Prioritized</span>`
+        : level.currentLevel === 2
         ? `<span class="mission-check-item is-done">✓ Cold-Snap Balanced</span><span class="mission-check-item is-done">✓ 70 kWh Cap Held</span>`
         : `<span class="mission-check-item is-done">✓ Essentials Mastered</span><span class="mission-check-item is-done">✓ Waste Eliminated</span>`;
     missionInstruction.textContent =
-      level.currentLevel === 2
+      level.currentLevel === 3
+        ? "Level 3 complete! Critical operations remained online until rescue arrived."
+        : level.currentLevel === 2
         ? "Level 2 objectives complete! Essential operations, Heating, Lighting, and energy cap were maintained."
         : "Level 1 objectives complete! Continue keeping essentials online and unnecessary systems off to earn conservation credits.";
     return;
@@ -722,7 +853,21 @@ function renderTutorialCallout() {
   let title = "";
   let body = "";
 
-  if (level.currentLevel === 2) {
+  if (level.currentLevel === 3) {
+    step = "LEVEL 3 · EMERGENCY";
+    title = "Prioritize critical systems";
+    if (!systems.oxygen.active) {
+      body = "Activate Oxygen first. It supports life and air circulation under the 60 kWh rescue cap.";
+    } else if (!systems.lighting.active) {
+      body = "Restore Lighting before the time-sensitive failure window. It costs 14 kWh but is required for rescue survival.";
+    } else if (!systems.security.active) {
+      body = "Activate Security to protect the shelter. Shut off Heating and Communications if reserve pressure rises.";
+    } else if (systems.communications.active) {
+      body = "Switch off Communications immediately. Use the cards to redistribute limited power to critical systems.";
+    } else {
+      body = "Monitor the shortage periods and environmental indicators. Hold critical operations stable for 60 seconds.";
+    }
+  } else if (level.currentLevel === 2) {
     if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
       if (!systems.oxygen.active) {
         step = "LEVEL 2 · STEP 1";
@@ -806,9 +951,10 @@ function closeBriefing() {
 function showResultOverlay(won) {
   resultOverlay.hidden = false;
   if (won) {
-    resultReplayBtn.textContent = game.level.currentLevel === 2
-      ? "REPLAY LEVEL 2"
-      : "REPLAY LEVEL 1";
+    resultReplayBtn.textContent =
+      game.level.currentLevel === 3 ? "REPLAY LEVEL 3" :
+      game.level.currentLevel === 2 ? "REPLAY LEVEL 2" :
+      "REPLAY LEVEL 1";
     if (game.level.currentLevel === 1) {
       game.level.level2Unlocked = true;
       try {
@@ -824,7 +970,7 @@ function showResultOverlay(won) {
       resultLevel2Btn.disabled = false;
       resultLevel2Btn.textContent = "ENTER LEVEL 2";
       resultLevel3Btn.hidden = true;
-    } else {
+    } else if (game.level.currentLevel === 2) {
       game.level.level3Unlocked = true;
       try {
         window.localStorage.setItem("haven07-level3-unlocked", "true");
@@ -837,31 +983,43 @@ function showResultOverlay(won) {
         "You balanced Heating, Temperature Control, Ventilation, lighting, and life support while keeping Communications offline and staying within the strict 70 kWh reserve cap.";
       resultLevel2Btn.hidden = true;
       resultLevel3Btn.hidden = false;
+    } else {
+      resultEyebrow.textContent = "LEVEL 03 COMPLETE";
+      resultTitle.textContent = "Rescue Operations Maintained";
+      resultSummary.textContent =
+        "You prioritized critical life support, restored time-sensitive failures, managed fluctuating temperature and air quality, and held the shelter until rescue.";
+      resultLevel2Btn.hidden = true;
+      resultLevel3Btn.hidden = true;
     }
     resultContinueBtn.hidden = false;
     const activeCount = Object.values(game.systems).filter((system) => system.active).length;
-    const holdGoal = game.level.currentLevel === 2 ? LEVEL2_SURVIVAL_GOAL : LEVEL1_SURVIVAL_GOAL;
+    const holdGoal = game.level.currentLevel === 3 ? LEVEL3_RESCUE_GOAL :
+      game.level.currentLevel === 2 ? LEVEL2_SURVIVAL_GOAL : LEVEL1_SURVIVAL_GOAL;
     const cap = getEnergyCap();
     resultStats.innerHTML = `
       <div class="result-stat"><span>SURVIVAL TIME</span><strong>${formatDuration(game.elapsed)}</strong></div>
       <div class="result-stat"><span>ENERGY REMAINING</span><strong>${game.energy.toFixed(1)} / ${cap} kWh</strong></div>
-      <div class="result-stat"><span>ACTIVE SYSTEMS</span><strong>${activeCount} / ${game.level.currentLevel === 2 ? 7 : 5} ACTIVE</strong></div>
+      <div class="result-stat"><span>ACTIVE SYSTEMS</span><strong>${activeCount} / ${game.level.currentLevel === 2 || game.level.currentLevel === 3 ? 7 : 5} ACTIVE</strong></div>
       <div class="result-stat"><span>CONSERVATION CREDITS</span><strong>+${game.conservationCredits}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${holdGoal} / ${holdGoal}s</strong></div>
     `;
   } else {
-    resultReplayBtn.textContent = game.level.currentLevel === 2
-      ? "RETRY LEVEL 2"
-      : "RETRY LEVEL 1";
+    resultReplayBtn.textContent =
+      game.level.currentLevel === 3 ? "RETRY LEVEL 3" :
+      game.level.currentLevel === 2 ? "RETRY LEVEL 2" :
+      "RETRY LEVEL 1";
     resultEyebrow.textContent = "SHELTER BLACKOUT";
     resultTitle.textContent = "Energy Reserve Depleted";
-    resultSummary.textContent = game.level.currentLevel === 2
-      ? "The Level 2 cold-snap reserve reached zero. Keep Heating, Oxygen, Lighting, and Security balanced while Communications remains offline."
-      : "Haven 07 ran out of battery power before survival stability was reached. Remember to deactivate optional systems like Heating (2.0 kWh/min) to recover startup energy and stop waste.";
+    resultSummary.textContent = game.level.currentLevel === 3
+      ? "The rescue reserve reached zero. Keep Oxygen, Lighting, and Security prioritized, restore failures immediately, and shut down Communications."
+      : game.level.currentLevel === 2
+        ? "The Level 2 cold-snap reserve reached zero. Keep Heating, Oxygen, Lighting, and Security balanced while Communications remains offline."
+        : "Haven 07 ran out of battery power before survival stability was reached. Remember to deactivate optional systems like Heating (2.0 kWh/min) to recover startup energy and stop waste.";
     resultContinueBtn.hidden = true;
     resultLevel2Btn.hidden = true;
     resultLevel3Btn.hidden = true;
-    const holdGoal = game.level.currentLevel === 2 ? LEVEL2_SURVIVAL_GOAL : LEVEL1_SURVIVAL_GOAL;
+    const holdGoal = game.level.currentLevel === 3 ? LEVEL3_RESCUE_GOAL :
+      game.level.currentLevel === 2 ? LEVEL2_SURVIVAL_GOAL : LEVEL1_SURVIVAL_GOAL;
     resultStats.innerHTML = `
       <div class="result-stat"><span>TIME SURVIVED</span><strong>${formatDuration(game.elapsed)}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${Math.floor(game.level.survivalHoldTime)} / ${holdGoal}s</strong></div>
@@ -878,6 +1036,34 @@ function update(deltaTime) {
   }
 
   game.elapsed += deltaTime;
+  if (game.level.currentLevel === 3) {
+    const elapsed = game.elapsed;
+    game.level.shortageActive =
+      (elapsed >= 8 && elapsed < 14) ||
+      (elapsed >= 24 && elapsed < 31) ||
+      (elapsed >= 43 && elapsed < 50);
+
+    if (elapsed >= 18 && elapsed < 22 && game.level.emergencyFailure === null) {
+      game.level.emergencyFailure = "lighting";
+      game.systems.lighting.active = false;
+      game.feedback = "TIME-SENSITIVE FAILURE · REACTIVATE LIGHTING";
+    }
+    if (elapsed >= 22 && elapsed < 36 && game.level.emergencyFailure === "lighting") {
+      // Lighting must be restored manually before the rescue hold can resume.
+    }
+    if (elapsed >= 36 && elapsed < 40 && game.level.emergencyFailure === "lighting") {
+      game.level.emergencyFailure = null;
+    }
+
+    const temperatureTarget = game.systems.heating.active &&
+      game.systems.temperature.active ? 18 : 12;
+    const airTarget = game.systems.oxygen.active &&
+      game.systems.ventilation.active ? 96 : 70;
+    game.environment.temperature +=
+      (temperatureTarget - game.environment.temperature) * Math.min(1, deltaTime * .22);
+    game.environment.airQuality +=
+      (airTarget - game.environment.airQuality) * Math.min(1, deltaTime * .18);
+  }
   if (game.level.currentLevel === 2) {
     const elapsed = game.elapsed;
 
@@ -916,7 +1102,9 @@ function update(deltaTime) {
   const activeDrain = systems.reduce(
     (total, system) => total + (system.active ? system.drainPerMinute : 0), 0
   );
-  const pressureDrain = game.level.currentLevel === 2 && game.level.shortageActive ? 1.5 : 0;
+  const pressureDrain =
+    game.level.currentLevel === 2 && game.level.shortageActive ? 1.5 :
+    game.level.currentLevel === 3 && game.level.shortageActive ? 2.2 : 0;
   game.energy = Math.max(0, game.energy - (activeDrain + pressureDrain) * deltaTime / 60);
 
   if (game.level.currentLevel === 2) {
@@ -1058,6 +1246,12 @@ function toggleSystem(id) {
     system.active = true;
     game.energy = Math.max(0, game.energy - system.startupCost);
     game.feedback = `${system.name} ONLINE · ${system.startupCost} kWh STARTUP COST`;
+    if (game.level.currentLevel === 3 &&
+        id === game.level.emergencyFailure) {
+      game.level.emergencyFailure = null;
+      game.conservationCredits += 2;
+      game.feedback = `${system.name} RESTORED · +2 RESPONSE CREDITS`;
+    }
   } else {
     game.feedback = `INSUFFICIENT ENERGY · ${system.name} NEEDS ${system.startupCost} kWh`;
   }
@@ -1533,6 +1727,21 @@ function getGuidedTargets() {
     return targets;
   }
 
+  if (level.currentLevel === 3) {
+    ["oxygen", "lighting", "security"].forEach((id) => {
+      if (!game.systems[id].active) {
+        targets.push({ id, action: "CRITICAL", tone: "teal" });
+      }
+    });
+    if (game.systems.communications.active) {
+      targets.push({ id: "communications", action: "CUT POWER", tone: "amber" });
+    }
+    if (game.systems.heating.active) {
+      targets.push({ id: "heating", action: "CONSERVE", tone: "amber" });
+    }
+    return targets;
+  }
+
   if (level.currentLevel === 2) {
     if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
       const firstEssential = ["oxygen", "lighting", "security"].find(
@@ -1668,12 +1877,15 @@ function updateHud() {
   batteryBank.setAttribute("aria-valuenow", energy);
   batteryBank.setAttribute("aria-valuemax", String(energyCap));
   if (storageNote.textContent !== game.feedback) storageNote.textContent = game.feedback;
-  const systemCount = game.level.currentLevel === 2 ? 7 : 5;
+  const systemCount =
+    game.level.currentLevel === 2 || game.level.currentLevel === 3 ? 7 : 5;
   activeCountLabel.textContent = `${activeSystems.length} / ${systemCount} ACTIVE`;
   activeDrawLabel.textContent = `${activeDrain.toFixed(1)} kWh/MIN`;
   conservationCreditsLabel.textContent = String(game.conservationCredits);
-  environmentPanel.hidden = game.level.currentLevel !== 2;
-  challengePanel.hidden = game.level.currentLevel !== 2;
+  environmentPanel.hidden =
+    game.level.currentLevel !== 2 && game.level.currentLevel !== 3;
+  challengePanel.hidden =
+    game.level.currentLevel !== 2 && game.level.currentLevel !== 3;
   if (game.level.currentLevel === 2) {
     challengeStatus.textContent = game.level.shortageActive
       ? "ENERGY SHORTAGE"
@@ -1688,6 +1900,16 @@ function updateHud() {
       : (game.level.maintenanceRequired ? "CHECK REQUIRED" : "NOMINAL");
     failureIndicator.textContent = game.level.failureId
       ? `${game.systems[game.level.failureId].shortName} OFF`
+      : "NONE";
+  } else if (game.level.currentLevel === 3) {
+    challengeStatus.textContent = game.level.shortageActive
+      ? "EMERGENCY SHORTAGE"
+      : "RESCUE MONITORING";
+    rechargeIndicator.textContent = "NO RECHARGE";
+    rechargeBtn.hidden = true;
+    maintenanceIndicator.textContent = "RESCUE PRIORITY";
+    failureIndicator.textContent = game.level.emergencyFailure
+      ? `${game.systems[game.level.emergencyFailure].shortName} OFF`
       : "NONE";
   }
   temperatureIndicator.textContent = `${Math.round(game.environment.temperature)}°C`;
@@ -1792,7 +2014,9 @@ function init() {
   });
 
   resultReplayBtn.addEventListener("click", () => {
-    if (game.level.currentLevel === 2) {
+    if (game.level.currentLevel === 3) {
+      resetLevel3(true);
+    } else if (game.level.currentLevel === 2) {
       resetLevel2(true);
     } else {
       resetLevel1(false);
@@ -1802,7 +2026,9 @@ function init() {
   resultContinueBtn.addEventListener("click", () => {
     game.level.stage = STAGES.FREEPLAY;
     resultOverlay.hidden = true;
-    if (game.level.currentLevel === 2) challengePanel.hidden = true;
+    if (game.level.currentLevel === 2 || game.level.currentLevel === 3) {
+      challengePanel.hidden = true;
+    }
     game.feedback = "FREEPLAY MODE · KEEP ESSENTIALS ONLINE TO EARN CREDITS";
     renderMissionBanner();
     updateHud();
@@ -1833,21 +2059,7 @@ function init() {
 
   resultLevel3Btn.addEventListener("click", () => {
     if (!game.level.level3Unlocked) return;
-    levelLabel.textContent = "03";
-    sceneEyebrow.textContent = "LEVEL 03 · NEXT CHALLENGE · SECTOR 07";
-    sceneTitle.textContent = "Prepare for the next shortage.";
-    game.level.stage = STAGES.FREEPLAY;
-    resultOverlay.hidden = true;
-    challengePanel.hidden = true;
-    missionStepBadge.textContent = "LEVEL 03 · UNLOCKED";
-    missionChecklist.innerHTML =
-      `<span class="mission-check-item is-done">✓ Level 2 Complete</span>` +
-      `<span class="mission-check-item is-done">✓ Level 3 Unlocked</span>`;
-    missionInstruction.textContent =
-      "Level 3 is unlocked. The next challenge module is ready for deployment.";
-    game.feedback = "LEVEL 3 UNLOCKED";
-    renderMissionBanner();
-    updateHud();
+    resetLevel3(true);
   });
 
   const movementKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "s", "w"];
