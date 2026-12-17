@@ -65,6 +65,14 @@
             <span id="emergency-message"></span>
           </div>
           <div class="interaction-hint" id="interaction-hint" aria-live="polite" hidden></div>
+          <aside class="tutorial-callout" id="tutorial-callout" aria-live="polite" hidden>
+            <div class="tutorial-callout-head">
+              <span id="tutorial-step">TUTORIAL · STEP 1</span>
+              <button type="button" id="tutorial-close-btn" aria-label="Close tutorial instruction">×</button>
+            </div>
+            <strong id="tutorial-title">Start with Oxygen</strong>
+            <p id="tutorial-body"></p>
+          </aside>
           <div class="scene-tag"><span class="status-dot"></span> HAVEN 07 <span>·</span> LEVEL 01</div>
 
           <div class="level-overlay" id="briefing-overlay" role="dialog" aria-labelledby="briefing-title">
@@ -92,7 +100,10 @@
               <div class="result-stats" id="result-stats"></div>
               <div class="overlay-actions">
                 <button class="overlay-btn is-secondary" type="button" id="result-replay-btn">REPLAY LEVEL 1</button>
-                <button class="overlay-btn is-primary" type="button" id="result-continue-btn">CONTINUE FREEPLAY</button>
+                <div class="overlay-actions-right">
+                  <button class="overlay-btn is-secondary" type="button" id="result-continue-btn">CONTINUE FREEPLAY</button>
+                  <button class="overlay-btn is-primary" type="button" id="result-level2-btn" hidden>ENTER LEVEL 2</button>
+                </div>
               </div>
             </div>
           </div>

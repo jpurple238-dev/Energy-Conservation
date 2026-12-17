@@ -37,6 +37,13 @@ const resultSummary = document.querySelector("#result-summary");
 const resultStats = document.querySelector("#result-stats");
 const resultReplayBtn = document.querySelector("#result-replay-btn");
 const resultContinueBtn = document.querySelector("#result-continue-btn");
+const resultLevel2Btn = document.querySelector("#result-level2-btn");
+const levelLabel = document.querySelector("#level-label");
+const tutorialCallout = document.querySelector("#tutorial-callout");
+const tutorialStep = document.querySelector("#tutorial-step");
+const tutorialTitle = document.querySelector("#tutorial-title");
+const tutorialBody = document.querySelector("#tutorial-body");
+const tutorialCloseBtn = document.querySelector("#tutorial-close-btn");
 
 const WORLD = { width: 960, height: 440 };
 const MAX_ENERGY = 100;
@@ -145,6 +152,14 @@ function createInitialSystems() {
   return systems;
 }
 
+function loadLevel2Unlock() {
+  try {
+    return window.localStorage.getItem("haven07-level2-unlocked") === "true";
+  } catch {
+    return false;
+  }
+}
+
 const game = {
   lastFrame: 0,
   elapsed: 0,
@@ -165,10 +180,13 @@ const game = {
     seenSystems: new Set([SYSTEM_ORDER[0]]),
     hasCompletedBriefing: false,
     survivalHoldTime: 0,
+    tutorialDismissed: false,
+    level2Unlocked: loadLevel2Unlock(),
   },
 };
 
 function resetLevel1(showBriefing = true) {
+  levelLabel.textContent = "01";
   game.elapsed = 0;
   game.lastTimerSecond = -1;
   game.lastHudSecond = -1;
@@ -186,6 +204,7 @@ function resetLevel1(showBriefing = true) {
   game.level.seenSystems = new Set([SYSTEM_ORDER[0]]);
   game.level.hasCompletedBriefing = !showBriefing;
   game.level.survivalHoldTime = 0;
+  game.level.tutorialDismissed = false;
   game.feedback = showBriefing
     ? "LEVEL 01 · REVIEW THE FIVE POWER SYSTEMS"
     : "ACTIVATE ESSENTIAL SYSTEMS · OXYGEN, LIGHTING & SECURITY";
@@ -195,6 +214,7 @@ function resetLevel1(showBriefing = true) {
   updateHud();
   updateSurvivalTimer();
   updateNearbySystem();
+  renderTutorialCallout();
 }
 
 const stars = Array.from({ length: 46 }, (_, index) => ({
@@ -267,6 +287,7 @@ function updateLevelProgression() {
     level.stage = areAllOptionalsOffline()
       ? STAGES.MAINTAIN_SURVIVAL
       : STAGES.DEACTIVATE_UNNECESSARY;
+    level.tutorialDismissed = false;
     if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
       game.feedback = "CONSERVATION OPTIMAL · MAINTAIN SURVIVAL FOR 30S";
     } else {
@@ -275,8 +296,10 @@ function updateLevelProgression() {
   } else if (level.stage === STAGES.DEACTIVATE_UNNECESSARY) {
     if (!areAllEssentialsOnline()) {
       level.stage = STAGES.ACTIVATE_ESSENTIALS;
+      level.tutorialDismissed = false;
     } else if (areAllOptionalsOffline()) {
       level.stage = STAGES.MAINTAIN_SURVIVAL;
+      level.tutorialDismissed = false;
       game.feedback = "CONSERVATION OPTIMAL · MAINTAIN SURVIVAL FOR 30S";
     }
   } else if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
@@ -448,25 +471,80 @@ function renderBriefing() {
   renderMissionBanner();
 }
 
+function renderTutorialCallout() {
+  const { level, systems } = game;
+  if (level.briefingOpen || level.tutorialDismissed ||
+      level.stage === STAGES.COMPLETE || level.stage === STAGES.FAILED ||
+      level.stage === STAGES.FREEPLAY) {
+    tutorialCallout.hidden = true;
+    return;
+  }
+
+  let step = "";
+  let title = "";
+  let body = "";
+
+  if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
+    if (!systems.oxygen.active) {
+      step = "TUTORIAL · STEP 1";
+      title = "Start with the Oxygen switch";
+      body = "This is your first power switch. It highlights with a teal beacon. Clicking the card or pressing E at the beacon activates it for 18 kWh startup cost.";
+    } else if (!systems.lighting.active) {
+      step = "TUTORIAL · STEP 2";
+      title = "Turn on Lighting";
+      body = "The battery bar is your energy reserve. Activating Lighting uses 14 kWh now and adds a small continuous drain of 0.6 kWh/min.";
+    } else if (!systems.security.active) {
+      step = "TUTORIAL · STEP 3";
+      title = "Restore the Security system";
+      body = "Security costs 30 kWh to activate and 1.2 kWh/min while online. Keep all essential systems online; the battery depletes when draw exceeds reserve.";
+    }
+  } else if (level.stage === STAGES.DEACTIVATE_UNNECESSARY) {
+    step = "TUTORIAL · STEP 4";
+    title = "Switch off Heating";
+    body = "Heating is optional tonight. Its switch is highlighted amber: deactivate it to restore 26 kWh startup reserve and stop its 2.0 kWh/min drain.";
+  } else if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
+    step = "TUTORIAL · STEP 5";
+    title = "Watch the battery and hold";
+    body = "The footer battery indicator shows reserve percentage. Keep the 3 essentials online, keep optionals off, and maintain the conditions for 30 seconds.";
+  }
+
+  tutorialCallout.hidden = !title;
+  if (!title) return;
+  tutorialStep.textContent = step;
+  tutorialTitle.textContent = title;
+  tutorialBody.textContent = body;
+}
+
 function closeBriefing() {
   game.level.briefingOpen = false;
   game.level.hasCompletedBriefing = true;
+  game.level.tutorialDismissed = false;
   if (game.level.stage === STAGES.ACTIVATE_ESSENTIALS && game.elapsed === 0) {
     game.feedback = "ACTIVATE ESSENTIAL SYSTEMS · OXYGEN, LIGHTING & SECURITY";
   }
   renderBriefing();
   updateLevelProgression();
   updateHud();
+  renderTutorialCallout();
 }
 
 function showResultOverlay(won) {
   resultOverlay.hidden = false;
   if (won) {
+    game.level.level2Unlocked = true;
+    try {
+      window.localStorage.setItem("haven07-level2-unlocked", "true");
+    } catch {
+      // Progress remains available for this session if storage is unavailable.
+    }
     resultEyebrow.textContent = "LEVEL 01 COMPLETE";
     resultTitle.textContent = "Survival Conditions Maintained";
     resultSummary.textContent =
       "You introduced yourself to Haven 07's grid, activated all essential life-support systems, shut down unnecessary high-drain equipment, and maintained stable survival conditions.";
     resultContinueBtn.hidden = false;
+    resultLevel2Btn.hidden = false;
+    resultLevel2Btn.disabled = false;
+    resultLevel2Btn.textContent = "ENTER LEVEL 2";
     resultStats.innerHTML = `
       <div class="result-stat"><span>SURVIVAL TIME</span><strong>${formatDuration(game.elapsed)}</strong></div>
       <div class="result-stat"><span>ENERGY REMAINING</span><strong>${game.energy.toFixed(1)} / ${MAX_ENERGY} kWh</strong></div>
@@ -479,6 +557,7 @@ function showResultOverlay(won) {
     resultSummary.textContent =
       "Haven 07 ran out of battery power before survival stability was reached. Remember to deactivate optional systems like Heating (2.0 kWh/min) to recover startup energy and stop waste.";
     resultContinueBtn.hidden = true;
+    resultLevel2Btn.hidden = true;
     resultStats.innerHTML = `
       <div class="result-stat"><span>TIME SURVIVED</span><strong>${formatDuration(game.elapsed)}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${Math.floor(game.level.survivalHoldTime)} / ${LEVEL1_SURVIVAL_GOAL}s</strong></div>
@@ -629,6 +708,7 @@ function toggleSystem(id) {
   updateLevelProgression();
   updateHud();
   updateNearbySystem();
+  renderTutorialCallout();
 }
 
 function normalizeKey(key) {
@@ -1097,12 +1177,12 @@ function getGuidedTargets() {
   }
 
   if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
-    SYSTEM_ORDER.forEach((id) => {
-      const sys = game.systems[id];
-      if (sys.essential && !sys.active) {
-        targets.push({ id, action: "ACTIVATE", tone: "teal" });
-      }
-    });
+    const firstTarget = ["oxygen", "lighting", "security"].find(
+      (id) => !game.systems[id].active
+    );
+    if (firstTarget) {
+      targets.push({ id: firstTarget, action: "ACTIVATE", tone: "teal" });
+    }
   } else if (level.stage === STAGES.DEACTIVATE_UNNECESSARY) {
     SYSTEM_ORDER.forEach((id) => {
       const sys = game.systems[id];
@@ -1302,6 +1382,29 @@ function init() {
     game.feedback = "FREEPLAY MODE · KEEP ESSENTIALS ONLINE TO EARN CREDITS";
     renderMissionBanner();
     updateHud();
+    renderTutorialCallout();
+  });
+
+  resultLevel2Btn.addEventListener("click", () => {
+    if (!game.level.level2Unlocked) return;
+    levelLabel.textContent = "02";
+    game.level.stage = STAGES.FREEPLAY;
+    resultOverlay.hidden = true;
+    missionStepBadge.textContent = "LEVEL 02 · UNLOCKED";
+    missionChecklist.innerHTML =
+      `<span class="mission-check-item is-done">✓ Level 1 Complete</span>` +
+      `<span class="mission-check-item is-done">✓ Level 2 Unlocked</span>`;
+    missionInstruction.textContent =
+      "Level 2 is unlocked. Continue in freeplay until the next challenge is introduced.";
+    game.feedback = "LEVEL 2 UNLOCKED · NEXT CHALLENGE READY";
+    renderMissionBanner();
+    updateHud();
+    renderTutorialCallout();
+  });
+
+  tutorialCloseBtn.addEventListener("click", () => {
+    game.level.tutorialDismissed = true;
+    tutorialCallout.hidden = true;
   });
 
   const movementKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "s", "w"];
@@ -1325,11 +1428,17 @@ function init() {
   window.addEventListener("blur", () => keys.clear());
 
   resizeCanvas();
+  if (game.level.level2Unlocked) {
+    resultLevel2Btn.textContent = "ENTER LEVEL 2";
+  } else {
+    resultLevel2Btn.disabled = true;
+  }
   renderBriefing();
   updateLevelProgression();
   updateHud();
   updateSurvivalTimer();
   updateNearbySystem();
+  renderTutorialCallout();
   window.requestAnimationFrame(gameLoop);
 }
 
