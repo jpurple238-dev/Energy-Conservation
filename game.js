@@ -77,7 +77,15 @@ const LEVEL3_ENERGY_CAP = 60;
 const LEVEL3_STARTING_ENERGY = 48;
 const LEVEL3_RESCUE_GOAL = 60;
 const POWER_SAVING_DURATION = 15;
-const PLAYER = { halfWidth: 13, topOffset: -34, bottomOffset: 16, speed: 175 };
+const PLAYER = {
+  halfWidth: 13,
+  topOffset: -34,
+  bottomOffset: 16,
+  speed: 175,
+  collisionInsetX: 5,
+  collisionInsetTop: 8,
+  collisionInsetBottom: 4,
+};
 const SYSTEM_ORDER = ["oxygen", "lighting", "security", "heating", "communications"];
 const STAGES = {
   ACTIVATE_ESSENTIALS: "activate_essentials",
@@ -230,7 +238,15 @@ const game = {
   efficientTime: 0,
   conservationCredits: 0,
   feedback: "LEVEL 01 · COMPLETE BRIEFING TO BEGIN",
-  player: { x: 480, y: 390, facing: 1, walkTime: 0, moving: false },
+  player: {
+    x: 480,
+    y: 390,
+    facing: 1,
+    walkTime: 0,
+    moving: false,
+    blocked: false,
+    interactionTime: 0,
+  },
   nearbySystem: null,
   systems: createInitialSystems(),
   environment: { temperature: 4, airQuality: 62 },
@@ -288,7 +304,10 @@ function resetLevel1(showBriefing = true) {
   game.lastHudSecond = -1;
   game.efficientTime = 0;
   game.conservationCredits = 0;
-  game.player = { x: 480, y: 390, facing: 1, walkTime: 0, moving: false };
+  game.player = {
+    x: 480, y: 390, facing: 1, walkTime: 0, moving: false,
+    blocked: false, interactionTime: 0,
+  };
   game.nearbySystem = null;
   game.systems = createInitialSystems();
   game.environment = { temperature: 18, airQuality: 98 };
@@ -328,7 +347,10 @@ function resetLevel2(showBriefing = true) {
   game.lastHudSecond = -1;
   game.efficientTime = 0;
   game.conservationCredits = 0;
-  game.player = { x: 480, y: 390, facing: 1, walkTime: 0, moving: false };
+  game.player = {
+    x: 480, y: 390, facing: 1, walkTime: 0, moving: false,
+    blocked: false, interactionTime: 0,
+  };
   game.nearbySystem = null;
   game.systems = createInitialSystems();
   game.systems.heating.active = false;
@@ -396,7 +418,10 @@ function resetLevel3(showBriefing = true) {
   game.lastHudSecond = -1;
   game.efficientTime = 0;
   game.conservationCredits = 0;
-  game.player = { x: 480, y: 390, facing: 1, walkTime: 0, moving: false };
+  game.player = {
+    x: 480, y: 390, facing: 1, walkTime: 0, moving: false,
+    blocked: false, interactionTime: 0,
+  };
   game.nearbySystem = null;
   game.systems = createInitialSystems();
   game.systems.oxygen.startupCost = 14;
@@ -1293,35 +1318,53 @@ function update(deltaTime) {
   }
 
   player.moving = false;
-  if (dx && canMoveTo(player.x + dx, player.y)) {
+  player.blocked = false;
+  const canMoveX = dx && canMoveTo(player.x + dx, player.y);
+  const canMoveY = dy && canMoveTo(player.x, player.y + dy);
+  if (canMoveX) {
     player.x += dx;
     player.moving = true;
   }
-  if (dy && canMoveTo(player.x, player.y + dy)) {
+  if (canMoveY) {
     player.y += dy;
     player.moving = true;
   }
-  if (player.moving) player.walkTime += deltaTime * 10;
+  if ((dx && !canMoveX) || (dy && !canMoveY)) {
+    player.blocked = true;
+  }
+  if (player.moving) {
+    player.walkTime += deltaTime * 10;
+  } else {
+    player.walkTime += deltaTime * 2;
+  }
+  if (player.interactionTime > 0) {
+    player.interactionTime -= deltaTime;
+  }
 
   updateLevelProgression();
   updateNearbySystem();
 }
 
 function canMoveTo(x, y) {
+  const left = x - PLAYER.halfWidth + PLAYER.collisionInsetX;
+  const right = x + PLAYER.halfWidth - PLAYER.collisionInsetX;
+  const top = y + PLAYER.topOffset + PLAYER.collisionInsetTop;
+  const bottom = y + PLAYER.bottomOffset - PLAYER.collisionInsetBottom;
+
   if (
-    x - PLAYER.halfWidth < 12 ||
-    x + PLAYER.halfWidth > WORLD.width - 12 ||
-    y + PLAYER.topOffset < 20 ||
-    y + PLAYER.bottomOffset > WORLD.height - 8
+    left < 12 ||
+    right > WORLD.width - 12 ||
+    top < 20 ||
+    bottom > WORLD.height - 8
   ) {
     return false;
   }
 
   return !obstacles.some((obstacle) =>
-    x + PLAYER.halfWidth > obstacle.x &&
-    x - PLAYER.halfWidth < obstacle.x + obstacle.width &&
-    y + PLAYER.bottomOffset > obstacle.y &&
-    y + PLAYER.topOffset < obstacle.y + obstacle.height
+    right > obstacle.x &&
+    left < obstacle.x + obstacle.width &&
+    bottom > obstacle.y &&
+    top < obstacle.y + obstacle.height
   );
 }
 
@@ -1337,7 +1380,11 @@ function updateNearbySystem() {
   }
 
   game.nearbySystem = nearestDistance <= 58 ? nearest : null;
-  if (game.nearbySystem && !isSimulationPaused()) {
+  if (game.player.blocked) {
+    interactionHint.innerHTML = "<kbd>!</kbd> COLLISION · ENVIRONMENT BLOCKED";
+    interactionHint.hidden = false;
+  }
+  if (game.nearbySystem && !isSimulationPaused() && !game.player.blocked) {
     const system = game.systems[game.nearbySystem.id];
     const roleTag = system.essential ? "ESSENTIAL" : "OPTIONAL";
     const costTag = system.active ? `+${system.startupCost} kWh` : `-${system.startupCost} kWh`;
@@ -1347,7 +1394,7 @@ function updateNearbySystem() {
       interactionHint.dataset.prompt = prompt;
     }
     interactionHint.hidden = false;
-  } else {
+  } else if (!game.player.blocked) {
     interactionHint.hidden = true;
   }
 
@@ -1359,6 +1406,8 @@ function updateNearbySystem() {
 
 function interactWithNearbySystem() {
   if (!game.nearbySystem) return;
+  game.player.interactionTime = .55;
+  game.feedback = `${game.systems[game.nearbySystem.id].name} · INTERACTION READY`;
   toggleSystem(game.nearbySystem.id);
 }
 
@@ -1377,6 +1426,7 @@ function calculateEfficiencyScore() {
 
 function toggleSystem(id) {
   if (isSimulationPaused()) return;
+  game.player.interactionTime = .55;
   const system = game.systems[id];
   if (!system) {
     game.feedback = "SYSTEM UNAVAILABLE · POWER STATE UNCHANGED";
@@ -1827,8 +1877,20 @@ function drawDecorations() {
 function drawPlayer() {
   const { player } = game;
   const step = player.moving ? Math.sin(player.walkTime) * 3 : 0;
+  const interactionPulse =
+    player.interactionTime > 0
+      ? 1 + Math.sin(player.interactionTime * 18) * .12
+      : 1;
   context.save();
   context.translate(player.x, player.y);
+  context.scale(interactionPulse, interactionPulse);
+  if (player.blocked) {
+    context.strokeStyle = "rgba(244, 165, 102, .7)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(0, -8, 24 + Math.sin(game.visualTime * 8) * 3, 0, Math.PI * 2);
+    context.stroke();
+  }
   context.scale(player.facing, 1);
 
   context.fillStyle = "rgba(0, 0, 0, .45)";
@@ -2314,7 +2376,25 @@ function init() {
       return;
     }
     if (isSimulationPaused()) return;
-    if (movementKeys.includes(key)) {
+    const keyboardSystemMap = {
+      "1": "oxygen",
+      "2": "lighting",
+      "3": "security",
+      "4": "heating",
+      "5": "communications",
+      "6": "temperature",
+      "7": "ventilation",
+    };
+    if (keyboardSystemMap[key]) {
+      event.preventDefault();
+      const systemButton = document.querySelector(
+        `[data-system="${keyboardSystemMap[key]}"]`
+      );
+      if (systemButton && !systemButton.hidden) {
+        game.player.interactionTime = .55;
+        toggleSystem(keyboardSystemMap[key]);
+      }
+    } else if (movementKeys.includes(key)) {
       event.preventDefault();
       keys.add(key);
     } else if (key === "e" && !event.repeat) {
