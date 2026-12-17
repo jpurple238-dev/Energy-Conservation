@@ -56,6 +56,7 @@ const maintenanceIndicator = document.querySelector("#maintenance-indicator");
 const failureIndicator = document.querySelector("#failure-indicator");
 const rechargeBtn = document.querySelector("#recharge-btn");
 const resultLevel3Btn = document.querySelector("#result-level3-btn");
+const survivalScoreLabel = document.querySelector("#survival-score-label");
 const strategyPanel = document.querySelector("#strategy-panel");
 const efficiencyLabel = document.querySelector("#efficiency-label");
 const efficiencyScoreLabel = document.querySelector("#efficiency-score-label");
@@ -76,6 +77,7 @@ const LEVEL2_RECHARGE_AMOUNT = 8;
 const LEVEL3_ENERGY_CAP = 60;
 const LEVEL3_STARTING_ENERGY = 48;
 const LEVEL3_RESCUE_GOAL = 60;
+const SESSION_SCORE_KEY = "haven07-session-high-score";
 const POWER_SAVING_DURATION = 15;
 const PLAYER = {
   halfWidth: 13,
@@ -228,6 +230,17 @@ function loadLevel3Unlock() {
   }
 }
 
+function loadSessionHighScore() {
+  try {
+    return Number.parseInt(
+      window.localStorage.getItem(SESSION_SCORE_KEY) || "0",
+      10
+    ) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 const game = {
   lastFrame: 0,
   elapsed: 0,
@@ -237,6 +250,8 @@ const game = {
   energy: MAX_ENERGY,
   efficientTime: 0,
   conservationCredits: 0,
+  survivalScore: 0,
+  highestScore: loadSessionHighScore(),
   feedback: "LEVEL 01 · COMPLETE BRIEFING TO BEGIN",
   player: {
     x: 480,
@@ -553,6 +568,40 @@ function formatDuration(totalSeconds) {
   const minutes = Math.floor(rounded / 60);
   const seconds = rounded % 60;
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function calculateSurvivalScore() {
+  const energyCap = getEnergyCap();
+  const energyPoints = Math.round(game.energy / energyCap * 500);
+  const essentialPoints = areAllEssentialsOnline() ? 300 : 0;
+
+  const optionalActiveCount = Object.values(game.systems)
+    .filter((system) => !system.essential && system.active).length;
+  const unnecessaryPenalty = optionalActiveCount * 150;
+  const emergencyPoints =
+    game.level.correctPriorityActions * 50 +
+    game.level.efficiencySwitches * 25;
+  const efficiencyPoints = calculateEfficiencyScore() * 2;
+  const survivalPoints = Math.round(game.level.survivalHoldTime * 10);
+
+  const score = Math.max(0,
+    energyPoints +
+    essentialPoints +
+    emergencyPoints +
+    efficiencyPoints +
+    survivalPoints -
+    unnecessaryPenalty
+  );
+  game.survivalScore = score;
+  if (score > game.highestScore) {
+    game.highestScore = score;
+    try {
+      window.localStorage.setItem(SESSION_SCORE_KEY, String(score));
+    } catch {
+      // Session memory remains valid if browser storage is unavailable.
+    }
+  }
+  return score;
 }
 
 function updateLevelProgression() {
@@ -1075,6 +1124,8 @@ function showResultOverlay(won) {
       <div class="result-stat"><span>CONSERVATION CREDITS</span><strong>+${game.conservationCredits}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${holdGoal} / ${holdGoal}s</strong></div>
       <div class="result-stat"><span>ENERGY EFFICIENCY</span><strong>${calculateEfficiencyScore()}%</strong></div>
+      <div class="result-stat"><span>SURVIVAL SCORE</span><strong>${calculateSurvivalScore().toLocaleString()}</strong></div>
+      <div class="result-stat"><span>SESSION HIGH SCORE</span><strong>${game.highestScore.toLocaleString()}</strong></div>
     `;
   } else {
     resultReplayBtn.textContent =
@@ -1096,6 +1147,8 @@ function showResultOverlay(won) {
     resultStats.innerHTML = `
       <div class="result-stat"><span>TIME SURVIVED</span><strong>${formatDuration(game.elapsed)}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${Math.floor(game.level.survivalHoldTime)} / ${holdGoal}s</strong></div>
+      <div class="result-stat"><span>SURVIVAL SCORE</span><strong>${calculateSurvivalScore().toLocaleString()}</strong></div>
+      <div class="result-stat"><span>SESSION HIGH SCORE</span><strong>${game.highestScore.toLocaleString()}</strong></div>
     `;
   }
   renderMissionBanner();
@@ -2158,6 +2211,9 @@ function updateHud() {
   const efficiencyText = `EFFICIENCY ${game.level.efficiencyScore}%`;
   efficiencyLabel.textContent = efficiencyText;
   efficiencyScoreLabel.textContent = efficiencyText;
+  calculateSurvivalScore();
+  survivalScoreLabel.textContent =
+    `${game.survivalScore.toLocaleString()} · HIGH ${game.highestScore.toLocaleString()}`;
   environmentPanel.hidden =
     game.level.currentLevel !== 2 && game.level.currentLevel !== 3;
   challengePanel.hidden =

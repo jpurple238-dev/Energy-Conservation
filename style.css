@@ -139,6 +139,23 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.scene-readouts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.score-readout {
+  min-width: 105px;
+  text-align: right;
+}
+
+.score-readout strong {
+  color: #c4ead5;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .power-readout small,
 .storage-copy small {
   color: #75918d;
