@@ -46,6 +46,9 @@ const tutorialStep = document.querySelector("#tutorial-step");
 const tutorialTitle = document.querySelector("#tutorial-title");
 const tutorialBody = document.querySelector("#tutorial-body");
 const tutorialCloseBtn = document.querySelector("#tutorial-close-btn");
+const environmentPanel = document.querySelector("#environment-panel");
+const temperatureIndicator = document.querySelector("#temperature-indicator");
+const airIndicator = document.querySelector("#air-indicator");
 
 const WORLD = { width: 960, height: 440 };
 const MAX_ENERGY = 100;
@@ -147,6 +150,30 @@ const SYSTEM_TEMPLATES = {
     description: "Powers the long-range radio dish for off-world transmissions. Not required to survive tonight's local cycle.",
     guidance: "OPTIONAL · Leave OFFLINE tonight to conserve reserve energy.",
   },
+  temperature: {
+    name: "TEMPERATURE CONTROL",
+    shortName: "Temperature",
+    icon: "T",
+    initialActive: false,
+    startupCost: 0,
+    drainPerMinute: .7,
+    essential: false,
+    critical: false,
+    description: "Zones heating and cooling so the shelter can maintain a safe temperature in the cold snap.",
+    guidance: "SECONDARY · Activate with Heating to stabilize climate.",
+  },
+  ventilation: {
+    name: "VENTILATION CONTROL",
+    shortName: "Ventilation",
+    icon: "V",
+    initialActive: false,
+    startupCost: 0,
+    drainPerMinute: .5,
+    essential: false,
+    critical: false,
+    description: "Circulates fresh air and removes stale air while supporting the oxygen generator.",
+    guidance: "SECONDARY · Activate to improve air quality.",
+  },
 };
 
 function createInitialSystems() {
@@ -178,6 +205,7 @@ const game = {
   player: { x: 480, y: 390, facing: 1, walkTime: 0, moving: false },
   nearbySystem: null,
   systems: createInitialSystems(),
+  environment: { temperature: 4, airQuality: 62 },
   level: {
     stage: STAGES.ACTIVATE_ESSENTIALS,
     briefingOpen: true,
@@ -195,6 +223,9 @@ function resetLevel1(showBriefing = true) {
   levelLabel.textContent = "01";
   sceneEyebrow.textContent = "LEVEL 01 · GUIDED ORIENTATION · SECTOR 07";
   sceneTitle.textContent = "Keep the lights alive.";
+  environmentPanel.hidden = true;
+  document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
+    .forEach((button) => { button.hidden = true; });
   game.level.currentLevel = 1;
   game.elapsed = 0;
   game.lastTimerSecond = -1;
@@ -204,6 +235,7 @@ function resetLevel1(showBriefing = true) {
   game.player = { x: 480, y: 390, facing: 1, walkTime: 0, moving: false };
   game.nearbySystem = null;
   game.systems = createInitialSystems();
+  game.environment = { temperature: 18, airQuality: 98 };
   game.energy = MAX_ENERGY - Object.values(game.systems).reduce(
     (used, system) => used + (system.active ? system.startupCost : 0), 0
   );
@@ -230,6 +262,9 @@ function resetLevel2(showBriefing = true) {
   levelLabel.textContent = "02";
   sceneEyebrow.textContent = "LEVEL 02 · COLD-SNAP MANAGEMENT · SECTOR 07";
   sceneTitle.textContent = "Balance through the storm.";
+  environmentPanel.hidden = false;
+  document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
+    .forEach((button) => { button.hidden = false; });
   game.level.currentLevel = 2;
   game.elapsed = 0;
   game.lastTimerSecond = -1;
@@ -247,6 +282,9 @@ function resetLevel2(showBriefing = true) {
   game.systems.communications.startupCost = 12;
   game.systems.communications.drainPerMinute = .3;
   game.systems.communications.active = false;
+  game.systems.temperature.active = false;
+  game.systems.ventilation.active = false;
+  game.environment = { temperature: 4, airQuality: 62 };
   game.energy = LEVEL2_STARTING_ENERGY;
   game.level.stage = STAGES.ACTIVATE_ESSENTIALS;
   game.level.briefingOpen = showBriefing;
@@ -317,7 +355,11 @@ function areSurvivalConditionsMet() {
     return game.energy > 0 &&
       areAllEssentialsOnline() &&
       game.systems.heating.active &&
-      !game.systems.communications.active;
+      game.systems.temperature.active &&
+      game.systems.ventilation.active &&
+      !game.systems.communications.active &&
+      game.environment.temperature >= 16 &&
+      game.environment.airQuality >= 90;
   }
   return game.energy > 0 && areAllEssentialsOnline() && areAllOptionalsOffline();
 }
@@ -345,7 +387,11 @@ function updateLevelProgression() {
 
   if (level.currentLevel === 2) {
     const climateStable = game.systems.heating.active &&
-      !game.systems.communications.active;
+      game.systems.temperature.active &&
+      game.systems.ventilation.active &&
+      !game.systems.communications.active &&
+      game.environment.temperature >= 16 &&
+      game.environment.airQuality >= 90;
 
     if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
       if (areAllEssentialsOnline() && climateStable) {
@@ -418,7 +464,7 @@ function renderMissionBanner() {
     if (level.briefingOpen && !level.hasCompletedBriefing) {
       missionStepBadge.textContent = "STEP 1 OF 3 · COLD-SNAP BRIEF";
       missionInstruction.textContent =
-        "A cold storm limits the reserve to 70 kWh and starts you with 55 kWh. Balance life support, heating, lighting, and communications.";
+        "A cold storm limits the reserve to 70 kWh and starts you with 66 kWh. Balance life support, temperature, ventilation, and communications.";
       return;
     }
     if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
@@ -426,9 +472,10 @@ function renderMissionBanner() {
       missionChecklist.innerHTML =
         `<span class="mission-check-item ${areAllEssentialsOnline() ? "is-done" : "is-alert"}">${areAllEssentialsOnline() ? "✓" : "!"} Essentials</span>` +
         `<span class="mission-check-item ${game.systems.heating.active ? "is-done" : "is-alert"}">${game.systems.heating.active ? "✓" : "!"} Heating</span>` +
+        `<span class="mission-check-item ${game.systems.temperature.active && game.systems.ventilation.active ? "is-done" : "is-alert"}">${game.systems.temperature.active && game.systems.ventilation.active ? "✓" : "!"} Environment</span>` +
         `<span class="mission-check-item ${!game.systems.communications.active ? "is-done" : "is-alert"}">${!game.systems.communications.active ? "✓" : "!"} Comms Off</span>`;
       missionInstruction.textContent =
-        "Cold snap: keep Oxygen, Lighting, and Security online; activate low-power Heating and leave Communications offline.";
+        "Cold snap: keep Oxygen, Lighting, and Security online; activate Heating, Temperature Control, and Ventilation; leave Communications offline.";
       return;
     }
     if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
@@ -441,14 +488,15 @@ function renderMissionBanner() {
       missionChecklist.innerHTML =
         `<span class="mission-check-item ${game.systems.lighting.active ? "is-done" : "is-alert"}">${game.systems.lighting.active ? "✓" : "!"} Lighting</span>` +
         `<span class="mission-check-item ${game.systems.heating.active ? "is-done" : "is-alert"}">${game.systems.heating.active ? "✓" : "!"} Temperature</span>` +
+        `<span class="mission-check-item ${game.environment.airQuality >= 90 ? "is-done" : "is-alert"}">${game.environment.airQuality >= 90 ? "✓" : "!"} Air Quality</span>` +
         `<span class="mission-check-item ${!game.systems.communications.active ? "is-done" : "is-alert"}">${!game.systems.communications.active ? "✓" : "!"} Low Drain</span>`;
       if (survivalMet) {
         missionInstruction.textContent =
-          "Temperature and lighting stable. Maintain all essential operations and keep Communications offline for 45 seconds.";
+          "Temperature and air quality stable. Maintain essential, Heating, Temperature, and Ventilation systems while Communications stays offline.";
       } else {
         missionBanner.classList.add("is-warning");
         missionInstruction.textContent =
-          "Hold paused: restore Oxygen, Lighting, Security, and Heating, and switch Communications off.";
+          "Hold paused: restore essentials, activate Temperature Control and Ventilation, and switch Communications off.";
       }
       return;
     }
@@ -651,8 +699,16 @@ function renderTutorialCallout() {
         step = "LEVEL 2 · STEP 4";
         title = "Switch on low-power Heating";
         body = "Heating has no startup cost in this storm mode and adds 1.2 kWh/min. It is required to maintain safe temperature.";
-      } else if (systems.communications.active) {
+      } else if (!systems.temperature.active) {
         step = "LEVEL 2 · STEP 5";
+        title = "Activate Temperature Control";
+        body = "Temperature Control consumes 0.7 kWh/min. Pair it with Heating to raise the shelter from 4°C toward a safe 18°C.";
+      } else if (!systems.ventilation.active) {
+        step = "LEVEL 2 · STEP 6";
+        title = "Activate Ventilation";
+        body = "Ventilation consumes 0.5 kWh/min but raises air quality from 62% to 98%. It is required for the environmental survival hold.";
+      } else if (systems.communications.active) {
+        step = "LEVEL 2 · STEP 7";
         title = "Switch off Communications";
         body = "The radio is a secondary switch. Turn it off to remove unnecessary drain and enter the 45-second survival hold.";
       }
@@ -730,7 +786,7 @@ function showResultOverlay(won) {
       resultEyebrow.textContent = "LEVEL 02 COMPLETE";
       resultTitle.textContent = "Essential Operations Balanced";
       resultSummary.textContent =
-        "You maintained the cold-snap temperature, protected lighting and life support, kept Communications offline, and stayed within the strict 70 kWh reserve cap.";
+        "You balanced Heating, Temperature Control, Ventilation, lighting, and life support while keeping Communications offline and staying within the strict 70 kWh reserve cap.";
       resultLevel2Btn.hidden = true;
     }
     resultContinueBtn.hidden = false;
@@ -740,7 +796,7 @@ function showResultOverlay(won) {
     resultStats.innerHTML = `
       <div class="result-stat"><span>SURVIVAL TIME</span><strong>${formatDuration(game.elapsed)}</strong></div>
       <div class="result-stat"><span>ENERGY REMAINING</span><strong>${game.energy.toFixed(1)} / ${cap} kWh</strong></div>
-      <div class="result-stat"><span>ACTIVE SYSTEMS</span><strong>${activeCount} / 5 ACTIVE</strong></div>
+      <div class="result-stat"><span>ACTIVE SYSTEMS</span><strong>${activeCount} / ${game.level.currentLevel === 2 ? 7 : 5} ACTIVE</strong></div>
       <div class="result-stat"><span>CONSERVATION CREDITS</span><strong>+${game.conservationCredits}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${holdGoal} / ${holdGoal}s</strong></div>
     `;
@@ -777,6 +833,19 @@ function update(deltaTime) {
     (total, system) => total + (system.active ? system.drainPerMinute : 0), 0
   );
   game.energy = Math.max(0, game.energy - activeDrain * deltaTime / 60);
+
+  if (game.level.currentLevel === 2) {
+    const temperatureTarget =
+      game.systems.heating.active && game.systems.temperature.active ? 18 : 4;
+    const airTarget =
+      game.systems.oxygen.active && game.systems.ventilation.active ? 98 : 62;
+    const temperatureStep = (temperatureTarget - game.environment.temperature) *
+      Math.min(1, deltaTime * .32);
+    const airStep = (airTarget - game.environment.airQuality) *
+      Math.min(1, deltaTime * .24);
+    game.environment.temperature += temperatureStep;
+    game.environment.airQuality += airStep;
+  }
 
   const efficient = areSurvivalConditionsMet();
   if (efficient) {
@@ -1383,6 +1452,10 @@ function getGuidedTargets() {
         targets.push({ id: firstEssential, action: "ACTIVATE", tone: "teal" });
       } else if (!game.systems.heating.active) {
         targets.push({ id: "heating", action: "HEAT ON", tone: "teal" });
+      } else if (!game.systems.temperature.active) {
+        targets.push({ id: "temperature", action: "TEMP ON", tone: "teal" });
+      } else if (!game.systems.ventilation.active) {
+        targets.push({ id: "ventilation", action: "VENT ON", tone: "teal" });
       } else if (game.systems.communications.active) {
         targets.push({ id: "communications", action: "TURN OFF", tone: "amber" });
       }
@@ -1393,6 +1466,10 @@ function getGuidedTargets() {
           targets.push({ id, action: "ACTIVATE", tone: "teal" });
         } else if (id === "heating" && !sys.active) {
           targets.push({ id, action: "HEAT ON", tone: "teal" });
+        } else if (id === "temperature" && !sys.active) {
+          targets.push({ id, action: "TEMP ON", tone: "teal" });
+        } else if (id === "ventilation" && !sys.active) {
+          targets.push({ id, action: "VENT ON", tone: "teal" });
         } else if (id === "communications" && sys.active) {
           targets.push({ id, action: "TURN OFF", tone: "amber" });
         }
@@ -1501,9 +1578,15 @@ function updateHud() {
   batteryBank.setAttribute("aria-valuenow", energy);
   batteryBank.setAttribute("aria-valuemax", String(energyCap));
   if (storageNote.textContent !== game.feedback) storageNote.textContent = game.feedback;
-  activeCountLabel.textContent = `${activeSystems.length} / ${systemButtons.length} ACTIVE`;
+  const systemCount = game.level.currentLevel === 2 ? 7 : 5;
+  activeCountLabel.textContent = `${activeSystems.length} / ${systemCount} ACTIVE`;
   activeDrawLabel.textContent = `${activeDrain.toFixed(1)} kWh/MIN`;
   conservationCreditsLabel.textContent = String(game.conservationCredits);
+  environmentPanel.hidden = game.level.currentLevel !== 2;
+  temperatureIndicator.textContent = `${Math.round(game.environment.temperature)}°C`;
+  airIndicator.textContent = `${Math.round(game.environment.airQuality)}%`;
+  temperatureIndicator.className = game.environment.temperature >= 16 ? "is-stable" : "is-warning";
+  airIndicator.className = game.environment.airQuality >= 90 ? "is-stable" : "is-warning";
 
   const warnings = [];
   if (batteryPercent <= 20) warnings.push(`LOW ENERGY · ${batteryPercent}% REMAINING`);

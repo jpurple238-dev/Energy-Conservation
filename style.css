@@ -475,6 +475,53 @@ h1 {
   line-height: 1.45;
 }
 
+.environment-panel {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  padding: 7px;
+  border: 1px solid rgba(112, 201, 188, .28);
+  border-radius: 5px;
+  background: rgba(8, 21, 27, .9);
+  backdrop-filter: blur(5px);
+}
+
+.environment-panel[hidden] {
+  display: none;
+}
+
+.environment-panel div {
+  min-width: 68px;
+  text-align: center;
+}
+
+.environment-panel span {
+  display: block;
+  color: #71928f;
+  font-size: 6.5px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.environment-panel strong {
+  display: block;
+  margin-top: 2px;
+  color: #e6a36f;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.environment-panel strong.is-stable {
+  color: #79dfb5;
+}
+
+.environment-panel strong.is-warning {
+  color: #e6a36f;
+}
+
 .systems-section {
   padding: 15px 0 13px;
   border-bottom: 1px solid #1d353c;
@@ -532,6 +579,10 @@ h1 {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+
+.systems-grid:has(.system-card.is-environmental:not([hidden])) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 .system-card {

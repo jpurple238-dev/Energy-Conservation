@@ -65,6 +65,16 @@
             <span id="emergency-message"></span>
           </div>
           <div class="interaction-hint" id="interaction-hint" aria-live="polite" hidden></div>
+          <aside class="environment-panel" id="environment-panel" aria-label="Environmental conditions" hidden>
+            <div>
+              <span>TEMPERATURE</span>
+              <strong id="temperature-indicator">4°C</strong>
+            </div>
+            <div>
+              <span>AIR QUALITY</span>
+              <strong id="air-indicator">62%</strong>
+            </div>
+          </aside>
           <aside class="tutorial-callout" id="tutorial-callout" aria-live="polite" hidden>
             <div class="tutorial-callout-head">
               <span id="tutorial-step">TUTORIAL · STEP 1</span>
@@ -141,6 +151,16 @@
             <button class="system-card is-critical" type="button" data-system="security" aria-pressed="false">
               <span class="system-icon" aria-hidden="true">◉</span>
               <span class="system-copy"><strong>Security system <span class="critical-mark" aria-label="critical system" title="Critical system">!</span></strong><small class="system-role">Perimeter defense shield</small><small>START 30 kWh · 1.2/min · ESSENTIAL</small></span>
+              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
+            </button>
+            <button class="system-card is-environmental" type="button" data-system="temperature" aria-pressed="false" hidden>
+              <span class="system-icon" aria-hidden="true">T</span>
+              <span class="system-copy"><strong>Temperature control</strong><small class="system-role">Zones shelter climate</small><small>START 0 kWh · 0.7/min · SECONDARY</small></span>
+              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
+            </button>
+            <button class="system-card is-environmental" type="button" data-system="ventilation" aria-pressed="false" hidden>
+              <span class="system-icon" aria-hidden="true">V</span>
+              <span class="system-copy"><strong>Ventilation control</strong><small class="system-role">Circulates fresh air</small><small>START 0 kWh · 0.5/min · SECONDARY</small></span>
               <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
             </button>
           </div>
