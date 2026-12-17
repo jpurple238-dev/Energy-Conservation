@@ -87,6 +87,21 @@
             </div>
             <button type="button" id="recharge-btn" hidden>COLLECT +8 kWh</button>
           </aside>
+          <aside class="strategy-panel" id="strategy-panel" aria-label="Energy strategy controls">
+            <div class="strategy-head">
+              <strong>ENERGY STRATEGY</strong>
+              <span id="efficiency-label">EFFICIENCY 100%</span>
+            </div>
+            <div class="strategy-readouts">
+              <div><span>30 MIN DRAIN</span><strong id="predicted-drain-label">2.6 kWh</strong></div>
+              <div><span>RESERVE</span><strong id="emergency-reserve-label">6 kWh</strong></div>
+              <div><span>POWER MODE</span><strong id="power-mode-label">NORMAL</strong></div>
+            </div>
+            <div class="strategy-actions">
+              <button type="button" id="emergency-reserve-btn">USE RESERVE</button>
+              <button type="button" id="power-saving-btn">POWER SAVE · 15S</button>
+            </div>
+          </aside>
           <aside class="tutorial-callout" id="tutorial-callout" aria-live="polite" hidden>
             <div class="tutorial-callout-head">
               <span id="tutorial-step">TUTORIAL · STEP 1</span>
@@ -136,7 +151,7 @@
           <div class="section-label">
             <h2 id="systems-heading">POWER SYSTEMS</h2>
             <div class="section-meta">
-              <span class="active-summary"><span id="active-count">1 / 5 ACTIVE</span><span id="active-draw">2.0 kWh/MIN</span><span>CONSERVATION +<b id="conservation-credits">0</b></span></span>
+              <span class="active-summary"><span id="active-count">1 / 5 ACTIVE</span><span id="active-draw">2.0 kWh/MIN</span><span>CONSERVATION +<b id="conservation-credits">0</b></span><span id="efficiency-score-label">EFFICIENCY 100%</span></span>
               <span class="controls-hint">MOVE: WASD / ARROWS <b>·</b> INTERACT: E OR CLICK</span>
             </div>
           </div>

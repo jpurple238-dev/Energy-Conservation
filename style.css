@@ -609,6 +609,89 @@ h1 {
   cursor: pointer;
 }
 
+.strategy-panel {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 2;
+  width: 300px;
+  transform: translateX(-50%);
+  padding: 8px;
+  border: 1px solid rgba(112, 201, 188, .32);
+  border-radius: 5px;
+  background: rgba(8, 21, 27, .92);
+  backdrop-filter: blur(5px);
+}
+
+.strategy-panel[hidden] {
+  display: none;
+}
+
+.strategy-head,
+.strategy-readouts,
+.strategy-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.strategy-head {
+  margin-bottom: 6px;
+  color: #b6cfc7;
+  font-size: 7px;
+  letter-spacing: .08em;
+}
+
+.strategy-head span {
+  color: #79dfb5;
+}
+
+.strategy-readouts div {
+  flex: 1;
+  text-align: center;
+}
+
+.strategy-readouts span,
+.strategy-readouts strong {
+  display: block;
+}
+
+.strategy-readouts span {
+  color: #71928f;
+  font-size: 6px;
+  letter-spacing: .06em;
+}
+
+.strategy-readouts strong {
+  margin-top: 2px;
+  color: #bde2d4;
+  font-size: 8px;
+}
+
+.strategy-actions {
+  margin-top: 7px;
+}
+
+.strategy-actions button {
+  flex: 1;
+  padding: 6px 4px;
+  border: 1px solid #3b7770;
+  border-radius: 4px;
+  background: #153936;
+  color: #bfe9dc;
+  font-size: 7px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.strategy-actions button:disabled {
+  border-color: #2a3c3e;
+  background: #102126;
+  color: #667977;
+  cursor: not-allowed;
+}
+
 .systems-section {
   padding: 15px 0 13px;
   border-bottom: 1px solid #1d353c;

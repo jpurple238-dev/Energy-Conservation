@@ -56,6 +56,14 @@ const maintenanceIndicator = document.querySelector("#maintenance-indicator");
 const failureIndicator = document.querySelector("#failure-indicator");
 const rechargeBtn = document.querySelector("#recharge-btn");
 const resultLevel3Btn = document.querySelector("#result-level3-btn");
+const strategyPanel = document.querySelector("#strategy-panel");
+const efficiencyLabel = document.querySelector("#efficiency-label");
+const efficiencyScoreLabel = document.querySelector("#efficiency-score-label");
+const predictedDrainLabel = document.querySelector("#predicted-drain-label");
+const emergencyReserveLabel = document.querySelector("#emergency-reserve-label");
+const powerModeLabel = document.querySelector("#power-mode-label");
+const emergencyReserveBtn = document.querySelector("#emergency-reserve-btn");
+const powerSavingBtn = document.querySelector("#power-saving-btn");
 
 const WORLD = { width: 960, height: 440 };
 const MAX_ENERGY = 100;
@@ -68,6 +76,7 @@ const LEVEL2_RECHARGE_AMOUNT = 8;
 const LEVEL3_ENERGY_CAP = 60;
 const LEVEL3_STARTING_ENERGY = 48;
 const LEVEL3_RESCUE_GOAL = 60;
+const POWER_SAVING_DURATION = 15;
 const PLAYER = { halfWidth: 13, topOffset: -34, bottomOffset: 16, speed: 175 };
 const SYSTEM_ORDER = ["oxygen", "lighting", "security", "heating", "communications"];
 const STAGES = {
@@ -248,6 +257,12 @@ const game = {
     activeEmergency: null,
     nextEmergencyAt: 10,
     emergencyResponseTimer: 0,
+    emergencyReserve: 6,
+    emergencyReserveUsed: false,
+    powerSavingMode: false,
+    powerSavingRemaining: 0,
+    efficiencyScore: 100,
+    correctPriorityActions: 0,
   },
 };
 
@@ -262,6 +277,12 @@ function resetLevel1(showBriefing = true) {
   game.level.currentLevel = 1;
   game.level.activeEmergency = null;
   game.level.emergencyFailure = null;
+  game.level.emergencyReserve = 6;
+  game.level.emergencyReserveUsed = false;
+  game.level.powerSavingMode = false;
+  game.level.powerSavingRemaining = 0;
+  game.level.efficiencyScore = 100;
+  game.level.correctPriorityActions = 0;
   game.elapsed = 0;
   game.lastTimerSecond = -1;
   game.lastHudSecond = -1;
@@ -334,6 +355,12 @@ function resetLevel2(showBriefing = true) {
   game.level.failureId = null;
   game.level.failureUntil = 0;
   game.level.efficiencySwitches = 0;
+  game.level.emergencyReserve = 8;
+  game.level.emergencyReserveUsed = false;
+  game.level.powerSavingMode = false;
+  game.level.powerSavingRemaining = 0;
+  game.level.efficiencyScore = 100;
+  game.level.correctPriorityActions = 0;
   game.energy = LEVEL2_STARTING_ENERGY;
   game.level.stage = STAGES.ACTIVATE_ESSENTIALS;
   game.level.briefingOpen = showBriefing;
@@ -401,6 +428,12 @@ function resetLevel3(showBriefing = true) {
   game.level.emergencyFailure = null;
   game.level.rechargeAvailable = false;
   game.level.rechargeCollected = false;
+  game.level.emergencyReserve = 12;
+  game.level.emergencyReserveUsed = false;
+  game.level.powerSavingMode = false;
+  game.level.powerSavingRemaining = 0;
+  game.level.efficiencyScore = 100;
+  game.level.correctPriorityActions = 0;
   game.energy = LEVEL3_STARTING_ENERGY;
   game.feedback = "EMERGENCY · KEEP CRITICAL OPERATIONS ONLINE";
 
@@ -1016,6 +1049,7 @@ function showResultOverlay(won) {
       <div class="result-stat"><span>ACTIVE SYSTEMS</span><strong>${activeCount} / ${game.level.currentLevel === 2 || game.level.currentLevel === 3 ? 7 : 5} ACTIVE</strong></div>
       <div class="result-stat"><span>CONSERVATION CREDITS</span><strong>+${game.conservationCredits}</strong></div>
       <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${holdGoal} / ${holdGoal}s</strong></div>
+      <div class="result-stat"><span>ENERGY EFFICIENCY</span><strong>${calculateEfficiencyScore()}%</strong></div>
     `;
   } else {
     resultReplayBtn.textContent =
@@ -1186,13 +1220,30 @@ function update(deltaTime) {
   const activeDrain = systems.reduce(
     (total, system) => total + (system.active ? system.drainPerMinute : 0), 0
   );
+  if (game.level.powerSavingMode) {
+    game.level.powerSavingRemaining -= deltaTime;
+    if (game.level.powerSavingRemaining <= 0) {
+      game.level.powerSavingMode = false;
+      game.level.powerSavingRemaining = 0;
+      game.feedback = "POWER-SAVING MODE ENDED";
+    }
+  }
+  const savingMultiplier = game.level.powerSavingMode ? .75 : 1;
+  const optionalPenalty = game.level.currentLevel === 3
+    ? systems.filter((system) => !system.essential && system.active).length * .6
+    : game.level.currentLevel === 2
+      ? systems.filter((system) => !system.essential && system.active).length * .35
+      : 0;
   const pressureDrain =
     game.level.currentLevel === 2 && game.level.shortageActive ? 1.5 :
     game.level.currentLevel === 3 && game.level.shortageActive ? 2.2 :
     game.level.currentLevel === 3 &&
       game.level.activeEmergency &&
       game.level.activeEmergency.type === "battery" ? 3.5 : 0;
-  game.energy = Math.max(0, game.energy - (activeDrain + pressureDrain) * deltaTime / 60);
+  const adjustedDrain =
+    (activeDrain * savingMultiplier) + pressureDrain + optionalPenalty;
+  game.energy = Math.max(0, game.energy - adjustedDrain * deltaTime / 60);
+  calculateEfficiencyScore();
 
   if (game.level.currentLevel === 2) {
     const temperatureTarget =
@@ -1311,6 +1362,19 @@ function interactWithNearbySystem() {
   toggleSystem(game.nearbySystem.id);
 }
 
+function calculateEfficiencyScore() {
+  const essentialsOnline = areAllEssentialsOnline();
+  const optionalsActive = Object.values(game.systems)
+    .filter((system) => !system.essential)
+    .filter((system) => system.active).length;
+  const score = 100 - (optionalsActive * 8) -
+    (game.level.currentLevel === 3 && game.level.activeEmergency ? 10 : 0);
+  game.level.efficiencyScore = essentialsOnline
+    ? Math.max(0, score)
+    : Math.max(0, score - 20);
+  return game.level.efficiencyScore;
+}
+
 function toggleSystem(id) {
   if (isSimulationPaused()) return;
   const system = game.systems[id];
@@ -1324,6 +1388,12 @@ function toggleSystem(id) {
     system.active = false;
     game.energy = Math.min(getEnergyCap(), game.energy + system.startupCost);
     game.feedback = `${system.name} OFFLINE · ${system.startupCost} kWh STARTUP COST RESTORED`;
+    if (!system.essential) {
+      game.level.correctPriorityActions += 1;
+      game.level.efficiencySwitches += 1;
+      game.conservationCredits += 1;
+      game.feedback = `${system.name} SHUT DOWN · +1 EFFICIENCY CREDIT`;
+    }
     if (game.level.currentLevel === 2 && id === "communications") {
       game.level.efficiencySwitches += 1;
       game.conservationCredits += 1;
@@ -2001,6 +2071,31 @@ function updateHud() {
   activeCountLabel.textContent = `${activeSystems.length} / ${systemCount} ACTIVE`;
   activeDrawLabel.textContent = `${activeDrain.toFixed(1)} kWh/MIN`;
   conservationCreditsLabel.textContent = String(game.conservationCredits);
+  const savingMultiplier = game.level.powerSavingMode ? .75 : 1;
+  const optionalPenalty = game.level.currentLevel === 3
+    ? activeSystems.filter((system) => !system.essential).length * .6
+    : game.level.currentLevel === 2
+      ? activeSystems.filter((system) => !system.essential).length * .35
+      : 0;
+  const pressurePreview = game.level.shortageActive
+    ? (game.level.currentLevel === 3 ? 2.2 : 1.5)
+    : 0;
+  const predicted30MinuteDrain =
+    ((activeDrain * savingMultiplier) + optionalPenalty + pressurePreview) * .5;
+  predictedDrainLabel.textContent = `${predicted30MinuteDrain.toFixed(1)} kWh`;
+  emergencyReserveLabel.textContent = game.level.emergencyReserveUsed
+    ? "USED"
+    : `${game.level.emergencyReserve} kWh`;
+  emergencyReserveBtn.disabled =
+    game.level.emergencyReserveUsed || game.level.emergencyReserve <= 0;
+  powerModeLabel.textContent = game.level.powerSavingMode
+    ? `SAVE ${Math.ceil(game.level.powerSavingRemaining)}S`
+    : "NORMAL";
+  powerSavingBtn.disabled = game.level.powerSavingMode;
+  calculateEfficiencyScore();
+  const efficiencyText = `EFFICIENCY ${game.level.efficiencyScore}%`;
+  efficiencyLabel.textContent = efficiencyText;
+  efficiencyScoreLabel.textContent = efficiencyText;
   environmentPanel.hidden =
     game.level.currentLevel !== 2 && game.level.currentLevel !== 3;
   challengePanel.hidden =
@@ -2179,6 +2274,29 @@ function init() {
     game.level.rechargeAvailable = false;
     game.conservationCredits += 1;
     game.feedback = `LIMITED RECHARGE · +${LEVEL2_RECHARGE_AMOUNT} kWh · +1 CREDIT`;
+    updateHud();
+  });
+
+  emergencyReserveBtn.addEventListener("click", () => {
+    if (game.level.emergencyReserveUsed ||
+        game.level.emergencyReserve <= 0) return;
+    const reserve = game.level.emergencyReserve;
+    game.energy = Math.min(getEnergyCap(), game.energy + reserve);
+    game.level.emergencyReserveUsed = true;
+    game.level.emergencyReserve = 0;
+    game.conservationCredits += 1;
+    game.feedback = `EMERGENCY RESERVE USED · +${reserve} kWh`;
+    updateHud();
+  });
+
+  powerSavingBtn.addEventListener("click", () => {
+    if (game.level.powerSavingMode) return;
+    game.level.powerSavingMode = true;
+    game.level.powerSavingRemaining = POWER_SAVING_DURATION;
+    game.level.correctPriorityActions += 1;
+    game.conservationCredits += 1;
+    game.feedback = "POWER-SAVING MODE · 25% LOWER DRAIN · 15S";
+    calculateEfficiencyScore();
     updateHud();
   });
 
