@@ -57,6 +57,18 @@ const failureIndicator = document.querySelector("#failure-indicator");
 const rechargeBtn = document.querySelector("#recharge-btn");
 const resultLevel3Btn = document.querySelector("#result-level3-btn");
 const survivalScoreLabel = document.querySelector("#survival-score-label");
+const menuOverlay = document.querySelector("#menu-overlay");
+const menuLevel2Btn = document.querySelector("#menu-level2-btn");
+const menuLevel3Btn = document.querySelector("#menu-level3-btn");
+const menuLevel2Status = document.querySelector("#menu-level2-status");
+const menuLevel3Status = document.querySelector("#menu-level3-status");
+const menuHighScore = document.querySelector("#menu-high-score");
+const pauseOverlay = document.querySelector("#pause-overlay");
+const pauseBtn = document.querySelector("#pause-btn");
+const pauseResumeBtn = document.querySelector("#pause-resume-btn");
+const pauseRestartBtn = document.querySelector("#pause-restart-btn");
+const pauseMenuBtn = document.querySelector("#pause-menu-btn");
+const resultMenuBtn = document.querySelector("#result-menu-btn");
 const strategyPanel = document.querySelector("#strategy-panel");
 const efficiencyLabel = document.querySelector("#efficiency-label");
 const efficiencyScoreLabel = document.querySelector("#efficiency-score-label");
@@ -241,6 +253,56 @@ function loadSessionHighScore() {
   }
 }
 
+function updateMenuState() {
+  menuOverlay.hidden = !game.level.menuOpen;
+  menuLevel2Btn.disabled = !game.level.level2Unlocked;
+  menuLevel3Btn.disabled = !game.level.level3Unlocked;
+  menuLevel2Status.textContent = game.level.level2Unlocked
+    ? "Unlocked · Start challenge"
+    : "Complete Level 1 to unlock";
+  menuLevel3Status.textContent = game.level.level3Unlocked
+    ? "Unlocked · Start rescue"
+    : "Complete Level 2 to unlock";
+  menuHighScore.textContent = game.highestScore.toLocaleString();
+}
+
+function openMainMenu() {
+  game.level.menuOpen = true;
+  game.level.paused = false;
+  pauseOverlay.hidden = true;
+  resultOverlay.hidden = true;
+  updateMenuState();
+  updateHud();
+}
+
+function resumeGame() {
+  game.level.menuOpen = false;
+  game.level.paused = false;
+  pauseOverlay.hidden = true;
+  updateHud();
+}
+
+function togglePause() {
+  if (game.level.menuOpen ||
+      game.level.stage === STAGES.COMPLETE ||
+      game.level.stage === STAGES.FAILED) return;
+  game.level.paused = !game.level.paused;
+  pauseOverlay.hidden = !game.level.paused;
+  updateHud();
+}
+
+function startSelectedLevel(levelNumber) {
+  if (levelNumber === 2 && !game.level.level2Unlocked) return;
+  if (levelNumber === 3 && !game.level.level3Unlocked) return;
+  game.level.menuOpen = false;
+  game.level.paused = false;
+  menuOverlay.hidden = true;
+  pauseOverlay.hidden = true;
+  if (levelNumber === 1) resetLevel1(true);
+  if (levelNumber === 2) resetLevel2(true);
+  if (levelNumber === 3) resetLevel3(true);
+}
+
 const game = {
   lastFrame: 0,
   elapsed: 0,
@@ -294,6 +356,8 @@ const game = {
     powerSavingRemaining: 0,
     efficiencyScore: 100,
     correctPriorityActions: 0,
+    paused: false,
+    menuOpen: true,
   },
 };
 
@@ -505,6 +569,8 @@ function resizeCanvas() {
 
 function isSimulationPaused() {
   return (
+    game.level.menuOpen ||
+    game.level.paused ||
     game.level.briefingOpen ||
     game.level.stage === STAGES.COMPLETE ||
     game.level.stage === STAGES.FAILED
@@ -1071,6 +1137,7 @@ function closeBriefing() {
 
 function showResultOverlay(won) {
   resultOverlay.hidden = false;
+  game.level.paused = false;
   if (won) {
     resultReplayBtn.textContent =
       game.level.currentLevel === 3 ? "REPLAY LEVEL 3" :
@@ -1091,6 +1158,7 @@ function showResultOverlay(won) {
       resultLevel2Btn.disabled = false;
       resultLevel2Btn.textContent = "ENTER LEVEL 2";
       resultLevel3Btn.hidden = true;
+      updateMenuState();
     } else if (game.level.currentLevel === 2) {
       game.level.level3Unlocked = true;
       try {
@@ -1104,6 +1172,7 @@ function showResultOverlay(won) {
         "You balanced Heating, Temperature Control, Ventilation, lighting, and life support while keeping Communications offline and staying within the strict 70 kWh reserve cap.";
       resultLevel2Btn.hidden = true;
       resultLevel3Btn.hidden = false;
+      updateMenuState();
     } else {
       resultEyebrow.textContent = "LEVEL 03 COMPLETE";
       resultTitle.textContent = "Rescue Operations Maintained";
@@ -2303,6 +2372,20 @@ function gameLoop(timestamp) {
 
 function init() {
   window.addEventListener("resize", resizeCanvas);
+  updateMenuState();
+  document.querySelectorAll("[data-select-level]").forEach((button) => {
+    button.addEventListener("click", () => {
+      startSelectedLevel(Number(button.dataset.selectLevel));
+    });
+  });
+  pauseBtn.addEventListener("click", togglePause);
+  pauseResumeBtn.addEventListener("click", resumeGame);
+  pauseMenuBtn.addEventListener("click", openMainMenu);
+  pauseRestartBtn.addEventListener("click", () => {
+    if (game.level.currentLevel === 1) resetLevel1(false);
+    if (game.level.currentLevel === 2) resetLevel2(false);
+    if (game.level.currentLevel === 3) resetLevel3(false);
+  });
   systemButtons.forEach((button) => {
     button.addEventListener("click", () => {
       toggleSystem(button.dataset.system);
@@ -2348,7 +2431,9 @@ function init() {
   });
 
   resetLevelBtn.addEventListener("click", () => {
-    resetLevel1(false);
+    if (game.level.currentLevel === 3) resetLevel3(false);
+    else if (game.level.currentLevel === 2) resetLevel2(false);
+    else resetLevel1(false);
   });
 
   resultReplayBtn.addEventListener("click", () => {
@@ -2372,6 +2457,8 @@ function init() {
     updateHud();
     renderTutorialCallout();
   });
+
+  resultMenuBtn.addEventListener("click", openMainMenu);
 
   resultLevel2Btn.addEventListener("click", () => {
     if (!game.level.level2Unlocked) return;
@@ -2426,6 +2513,18 @@ function init() {
   const movementKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "s", "w"];
   window.addEventListener("keydown", (event) => {
     const key = normalizeKey(event.key);
+    if (key === "Escape" && !game.level.menuOpen) {
+      if (game.level.paused) {
+        event.preventDefault();
+        resumeGame();
+        return;
+      }
+      if (!game.level.briefingOpen) {
+        event.preventDefault();
+        togglePause();
+        return;
+      }
+    }
     if (key === "Escape" && game.level.briefingOpen) {
       event.preventDefault();
       closeBriefing();

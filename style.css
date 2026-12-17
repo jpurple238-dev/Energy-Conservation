@@ -1044,6 +1044,124 @@ h1 {
   display: none;
 }
 
+.game-state-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(7, 17, 23, .88);
+  backdrop-filter: blur(6px);
+}
+
+.game-state-overlay[hidden] {
+  display: none;
+}
+
+.state-card {
+  width: min(660px, 100%);
+  padding: 22px;
+  border: 1px solid #2c575e;
+  border-radius: 10px;
+  background: linear-gradient(155deg, rgba(16, 38, 46, .98), rgba(10, 24, 30, .98));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .58);
+}
+
+.state-card h2 {
+  margin: 0 0 8px;
+  color: #dff0eb;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.level-select-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.level-select-grid button {
+  min-height: 98px;
+  padding: 12px;
+  border: 1px solid #35645f;
+  border-radius: 7px;
+  background: #10272d;
+  color: #cde5df;
+  text-align: left;
+  cursor: pointer;
+}
+
+.level-select-grid button:disabled {
+  border-color: #26383b;
+  background: #0d1a20;
+  color: #687977;
+  cursor: not-allowed;
+}
+
+.level-select-grid button span,
+.level-select-grid button strong,
+.level-select-grid button small {
+  display: block;
+}
+
+.level-select-grid button span {
+  margin-bottom: 8px;
+  color: #69caae;
+  font-size: 8px;
+  letter-spacing: .12em;
+}
+
+.level-select-grid button strong {
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+
+.level-select-grid button small {
+  color: #84a49f;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.state-summary {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 10px;
+  border: 1px solid #23434a;
+  border-radius: 5px;
+  background: rgba(9, 21, 27, .82);
+  color: #86a59f;
+  font-size: 8px;
+  letter-spacing: .08em;
+}
+
+.state-summary strong {
+  color: #bde9d8;
+}
+
+.pause-overlay {
+  z-index: 11;
+}
+
+.pause-card {
+  max-width: 430px;
+}
+
+.pause-btn {
+  margin-left: 8px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #31575a;
+  border-radius: 4px;
+  background: #10272d;
+  color: #86c4b5;
+  cursor: pointer;
+  line-height: 1;
+}
+
 .overlay-card {
   width: min(100%, 540px);
   padding: 18px 20px;

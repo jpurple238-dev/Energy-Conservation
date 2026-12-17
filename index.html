@@ -18,10 +18,52 @@
         <div class="topbar-status">
           <span class="status-dot"></span> HAVEN 07 ONLINE <span class="header-divider">|</span> LEVEL <span id="level-label">01</span> <span class="header-divider">|</span> DAY <span id="day-label">01</span>
           <span class="header-divider">|</span> SURVIVAL <time id="survival-timer">00:00</time>
+          <button type="button" id="pause-btn" class="pause-btn" aria-label="Pause game">Ⅱ</button>
         </div>
       </header>
 
       <section class="game-panel" aria-label="Haven 07 survival shelter">
+        <div class="game-state-overlay" id="menu-overlay" role="dialog" aria-labelledby="menu-title">
+          <div class="state-card">
+            <div class="overlay-eyebrow">HAVEN 07 · SURVIVAL GRID</div>
+            <h2 id="menu-title">Choose Your Mission</h2>
+            <p class="overlay-lead">Maintain critical systems, conserve reserve power, and survive until the objective is complete.</p>
+            <div class="level-select-grid">
+              <button type="button" data-select-level="1">
+                <span>LEVEL 01</span>
+                <strong>Guided Orientation</strong>
+                <small>Learn the five power systems</small>
+              </button>
+              <button type="button" data-select-level="2" id="menu-level2-btn" disabled>
+                <span>LEVEL 02</span>
+                <strong>Cold-Snap Balance</strong>
+                <small id="menu-level2-status">Complete Level 1 to unlock</small>
+              </button>
+              <button type="button" data-select-level="3" id="menu-level3-btn" disabled>
+                <span>LEVEL 03</span>
+                <strong>Emergency Rescue</strong>
+                <small id="menu-level3-status">Complete Level 2 to unlock</small>
+              </button>
+            </div>
+            <div class="state-summary" id="menu-summary">
+              <span>SESSION HIGH SCORE</span>
+              <strong id="menu-high-score">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="level-overlay pause-overlay" id="pause-overlay" role="dialog" aria-labelledby="pause-title" hidden>
+          <div class="overlay-card pause-card">
+            <div class="overlay-eyebrow">GAME STATE · PAUSED</div>
+            <h2 id="pause-title">Simulation Paused</h2>
+            <p class="overlay-lead">Energy drain and emergency events are frozen.</p>
+            <div class="overlay-actions">
+              <button class="overlay-btn is-secondary" type="button" id="pause-menu-btn">MAIN MENU</button>
+              <button class="overlay-btn is-secondary" type="button" id="pause-restart-btn">RESTART LEVEL</button>
+              <button class="overlay-btn is-primary" type="button" id="pause-resume-btn">RESUME</button>
+            </div>
+          </div>
+        </div>
         <div class="scene-heading">
           <div>
             <p class="eyebrow" id="scene-eyebrow">LEVEL 01 · GUIDED ORIENTATION · SECTOR 07</p>
@@ -145,6 +187,7 @@
                 <button class="overlay-btn is-secondary" type="button" id="result-replay-btn">REPLAY LEVEL 1</button>
                 <div class="overlay-actions-right">
                   <button class="overlay-btn is-secondary" type="button" id="result-continue-btn">CONTINUE FREEPLAY</button>
+                  <button class="overlay-btn is-secondary" type="button" id="result-menu-btn">LEVEL SELECT</button>
                   <button class="overlay-btn is-primary" type="button" id="result-level2-btn" hidden>ENTER LEVEL 2</button>
                   <button class="overlay-btn is-primary" type="button" id="result-level3-btn" hidden>ENTER LEVEL 3</button>
                 </div>
