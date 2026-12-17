@@ -91,6 +91,7 @@ const LEVEL3_STARTING_ENERGY = 48;
 const LEVEL3_RESCUE_GOAL = 60;
 const SESSION_SCORE_KEY = "haven07-session-high-score";
 const POWER_SAVING_DURATION = 15;
+let audioContext = null;
 const PLAYER = {
   halfWidth: 13,
   topOffset: -34,
@@ -363,6 +364,9 @@ const game = {
 
 function resetLevel1(showBriefing = true) {
   levelLabel.textContent = "01";
+  game.level.menuOpen = false;
+  game.level.paused = false;
+  pauseOverlay.hidden = true;
   sceneEyebrow.textContent = "LEVEL 01 · GUIDED ORIENTATION · SECTOR 07";
   sceneTitle.textContent = "Keep the lights alive.";
   environmentPanel.hidden = true;
@@ -414,6 +418,9 @@ function resetLevel1(showBriefing = true) {
 
 function resetLevel2(showBriefing = true) {
   levelLabel.textContent = "02";
+  game.level.menuOpen = false;
+  game.level.paused = false;
+  pauseOverlay.hidden = true;
   sceneEyebrow.textContent = "LEVEL 02 · COLD-SNAP MANAGEMENT · SECTOR 07";
   sceneTitle.textContent = "Balance through the storm.";
   environmentPanel.hidden = false;
@@ -484,6 +491,9 @@ function resetLevel2(showBriefing = true) {
 
 function resetLevel3(showBriefing = true) {
   levelLabel.textContent = "03";
+  game.level.menuOpen = false;
+  game.level.paused = false;
+  pauseOverlay.hidden = true;
   sceneEyebrow.textContent = "LEVEL 03 · EMERGENCY RESCUE · SECTOR 07";
   sceneTitle.textContent = "Hold until rescue.";
   environmentPanel.hidden = false;
@@ -530,6 +540,8 @@ function resetLevel3(showBriefing = true) {
   game.level.rescueGoal = LEVEL3_RESCUE_GOAL;
   game.level.shortageActive = false;
   game.level.emergencyFailure = null;
+  game.level.activeEmergency = null;
+  game.level.nextEmergencyAt = 10;
   game.level.rechargeAvailable = false;
   game.level.rechargeCollected = false;
   game.level.emergencyReserve = 12;
@@ -558,7 +570,7 @@ const stars = Array.from({ length: 46 }, (_, index) => ({
 }));
 
 function resizeCanvas() {
-  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
   const bounds = canvas.getBoundingClientRect();
   canvas.width = Math.round(bounds.width * pixelRatio);
   canvas.height = Math.round(bounds.height * pixelRatio);
@@ -1556,7 +1568,16 @@ function toggleSystem(id) {
     return;
   }
 
+  const systemButton = document.querySelector(`[data-system="${id}"]`);
+  if (systemButton) {
+    systemButton.classList.remove("is-switching");
+    void systemButton.offsetWidth;
+    systemButton.classList.add("is-switching");
+    window.setTimeout(() => systemButton.classList.remove("is-switching"), 280);
+  }
+
   if (system.active) {
+    playSwitchSound(false);
     system.active = false;
     game.energy = Math.min(getEnergyCap(), game.energy + system.startupCost);
     game.feedback = `${system.name} OFFLINE · ${system.startupCost} kWh STARTUP COST RESTORED`;
@@ -1581,6 +1602,7 @@ function toggleSystem(id) {
       updateNearbySystem();
       return;
     }
+    playSwitchSound(true);
     system.active = true;
     game.energy = Math.max(0, game.energy - system.startupCost);
     game.feedback = `${system.name} ONLINE · ${system.startupCost} kWh STARTUP COST`;
@@ -1602,6 +1624,32 @@ function toggleSystem(id) {
 
 function normalizeKey(key) {
   return key.length === 1 ? key.toLowerCase() : key;
+}
+
+function playSwitchSound(active) {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    audioContext ||= new AudioContextClass();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(active ? 520 : 330, audioContext.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      active ? 760 : 220,
+      audioContext.currentTime + .09
+    );
+    gain.gain.setValueAtTime(.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.05, audioContext.currentTime + .012);
+    gain.gain.exponentialRampToValueAtTime(.0001, audioContext.currentTime + .12);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + .13);
+  } catch {
+    // Audio is optional; gameplay remains unaffected.
+  }
 }
 
 function drawBackground() {
@@ -2559,6 +2607,16 @@ function init() {
   });
   window.addEventListener("keyup", (event) => keys.delete(normalizeKey(event.key)));
   window.addEventListener("blur", () => keys.clear());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && !game.level.menuOpen &&
+        game.level.stage !== STAGES.COMPLETE &&
+        game.level.stage !== STAGES.FAILED) {
+      keys.clear();
+      game.level.paused = true;
+      pauseOverlay.hidden = false;
+      updateHud();
+    }
+  });
 
   resizeCanvas();
   if (game.level.level2Unlocked) {
