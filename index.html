@@ -16,7 +16,7 @@
           <span>HAVEN <span class="brand-divider">/</span> SURVIVAL GRID</span>
         </a>
         <div class="topbar-status">
-          <span class="status-dot"></span> HAVEN 07 ONLINE <span class="header-divider">|</span> DAY <span id="day-label">01</span>
+          <span class="status-dot"></span> HAVEN 07 ONLINE <span class="header-divider">|</span> LEVEL <span id="level-label">01</span> <span class="header-divider">|</span> DAY <span id="day-label">01</span>
           <span class="header-divider">|</span> SURVIVAL <time id="survival-timer">00:00</time>
         </div>
       </header>
@@ -24,14 +24,37 @@
       <section class="game-panel" aria-label="Haven 07 survival shelter">
         <div class="scene-heading">
           <div>
-            <p class="eyebrow">REMOTE SHELTER · SECTOR 07</p>
+            <p class="eyebrow">LEVEL 01 · GUIDED ORIENTATION · SECTOR 07</p>
             <h1>Keep the lights alive.</h1>
           </div>
           <div class="power-readout">
             <span class="eyebrow">AVAILABLE ENERGY</span>
-            <strong><span id="available-energy">38.0</span><small> / 100 kWh</small></strong>
+            <strong><span id="available-energy">74.0</span><small> / 100 kWh</small></strong>
           </div>
         </div>
+
+        <section class="mission-banner" id="mission-banner" aria-live="polite">
+          <div class="mission-copy">
+            <div class="mission-header">
+              <span class="mission-step-badge" id="mission-step-badge">STEP 1 OF 4 · BRIEFING</span>
+              <span class="mission-checklist" id="mission-checklist"></span>
+            </div>
+            <p class="mission-instruction" id="mission-instruction">Review all five shelter power systems and their functions before starting Level 1.</p>
+          </div>
+          <div class="mission-progress-wrap" id="mission-progress-wrap" hidden>
+            <div class="mission-progress-meta">
+              <span>SURVIVAL HOLD</span>
+              <strong id="survival-hold-label">0 / 30s</strong>
+            </div>
+            <div class="mission-progress-bar" role="progressbar" aria-label="Level 1 survival stability" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0">
+              <span id="mission-progress-fill"></span>
+            </div>
+          </div>
+          <div class="mission-actions">
+            <button class="mission-btn" type="button" id="open-guide-btn">SYSTEM GUIDE</button>
+            <button class="mission-btn is-secondary" type="button" id="reset-level-btn">RESET</button>
+          </div>
+        </section>
 
         <div class="canvas-wrap">
           <canvas id="game-canvas" aria-label="Nighttime view of a futuristic survival shelter with a movable player, central power station, and battery storage">
@@ -42,42 +65,72 @@
             <span id="emergency-message"></span>
           </div>
           <div class="interaction-hint" id="interaction-hint" aria-live="polite" hidden></div>
-          <div class="scene-tag"><span class="status-dot"></span> HAVEN 07 <span>·</span> NIGHT CYCLE</div>
+          <div class="scene-tag"><span class="status-dot"></span> HAVEN 07 <span>·</span> LEVEL 01</div>
+
+          <div class="level-overlay" id="briefing-overlay" role="dialog" aria-labelledby="briefing-title">
+            <div class="overlay-card briefing-card">
+              <div class="overlay-eyebrow">LEVEL 01 · SYSTEM ORIENTATION</div>
+              <h2 id="briefing-title">Meet Haven 07’s Five Power Systems</h2>
+              <p class="overlay-lead">You start with <strong>74.0 / 100 kWh</strong>—plenty of reserve if you manage it wisely. Every system has a startup cost and a continuous drain. Inspect all five systems below:</p>
+              <div class="briefing-tabs" id="briefing-tabs" role="tablist" aria-label="Power systems overview"></div>
+              <div class="briefing-detail" id="briefing-detail"></div>
+              <div class="overlay-actions">
+                <button class="overlay-btn is-secondary" type="button" id="briefing-prev-btn">PREVIOUS</button>
+                <div class="overlay-actions-right">
+                  <button class="overlay-btn is-secondary" type="button" id="briefing-skip-btn">SKIP GUIDE</button>
+                  <button class="overlay-btn is-primary" type="button" id="briefing-next-btn">NEXT SYSTEM</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="level-overlay" id="result-overlay" role="dialog" aria-labelledby="result-title" hidden>
+            <div class="overlay-card result-card">
+              <div class="overlay-eyebrow" id="result-eyebrow">LEVEL 01 COMPLETE</div>
+              <h2 id="result-title">Survival Conditions Maintained</h2>
+              <p class="overlay-lead" id="result-summary"></p>
+              <div class="result-stats" id="result-stats"></div>
+              <div class="overlay-actions">
+                <button class="overlay-btn is-secondary" type="button" id="result-replay-btn">REPLAY LEVEL 1</button>
+                <button class="overlay-btn is-primary" type="button" id="result-continue-btn">CONTINUE FREEPLAY</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <section class="systems-section" aria-labelledby="systems-heading">
           <div class="section-label">
             <h2 id="systems-heading">POWER SYSTEMS</h2>
             <div class="section-meta">
-              <span class="active-summary"><span id="active-count">3 / 5 ACTIVE</span><span id="active-draw">RUN 2.6 kWh/MIN</span><span>CONSERVATION +<b id="conservation-credits">0</b></span></span>
-              <span class="controls-hint">MOVE: WASD / ARROWS <b>·</b> INTERACT: E</span>
+              <span class="active-summary"><span id="active-count">1 / 5 ACTIVE</span><span id="active-draw">2.0 kWh/MIN</span><span>CONSERVATION +<b id="conservation-credits">0</b></span></span>
+              <span class="controls-hint">MOVE: WASD / ARROWS <b>·</b> INTERACT: E OR CLICK</span>
             </div>
           </div>
           <div class="systems-grid">
-            <button class="system-card is-on is-critical" type="button" data-system="oxygen" aria-pressed="true">
+            <button class="system-card is-critical" type="button" data-system="oxygen" aria-pressed="false">
               <span class="system-icon" aria-hidden="true">O₂</span>
-              <span class="system-copy"><strong>Oxygen generator <span class="critical-mark" aria-label="critical system" title="Critical system">!</span></strong><small>START 18 kWh</small><small>RUN 0.8 kWh/min · ESSENTIAL</small></span>
-              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">ONLINE</span></span>
-            </button>
-            <button class="system-card is-on" type="button" data-system="lighting" aria-pressed="true">
-              <span class="system-icon" aria-hidden="true">☼</span>
-              <span class="system-copy"><strong>Lighting system</strong><small>START 14 kWh</small><small>RUN 0.6 kWh/min · ESSENTIAL</small></span>
-              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">ONLINE</span></span>
-            </button>
-            <button class="system-card" type="button" data-system="heating" aria-pressed="false">
-              <span class="system-icon" aria-hidden="true">♨</span>
-              <span class="system-copy"><strong>Heating system</strong><small>START 26 kWh</small><small>RUN 2.0 kWh/min · OPTIONAL</small></span>
+              <span class="system-copy"><strong>Oxygen generator <span class="critical-mark" aria-label="critical system" title="Critical system">!</span></strong><small class="system-role">Supplies breathable air</small><small>START 18 kWh · 0.8/min · ESSENTIAL</small></span>
               <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
+            </button>
+            <button class="system-card" type="button" data-system="lighting" aria-pressed="false">
+              <span class="system-icon" aria-hidden="true">☼</span>
+              <span class="system-copy"><strong>Lighting system</strong><small class="system-role">Illuminates shelter interior</small><small>START 14 kWh · 0.6/min · ESSENTIAL</small></span>
+              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
+            </button>
+            <button class="system-card is-on" type="button" data-system="heating" aria-pressed="true">
+              <span class="system-icon" aria-hidden="true">♨</span>
+              <span class="system-copy"><strong>Heating system</strong><small class="system-role">Cabin thermal warmth</small><small>START 26 kWh · 2.0/min · OPTIONAL</small></span>
+              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">ONLINE</span></span>
             </button>
             <button class="system-card" type="button" data-system="communications" aria-pressed="false">
               <span class="system-icon" aria-hidden="true">⌖</span>
-              <span class="system-copy"><strong>Communication system</strong><small>START 18 kWh</small><small>RUN 0.4 kWh/min · OPTIONAL</small></span>
+              <span class="system-copy"><strong>Communication system</strong><small class="system-role">Long-range radio link</small><small>START 18 kWh · 0.4/min · OPTIONAL</small></span>
               <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
             </button>
-            <button class="system-card is-on is-critical" type="button" data-system="security" aria-pressed="true">
+            <button class="system-card is-critical" type="button" data-system="security" aria-pressed="false">
               <span class="system-icon" aria-hidden="true">◉</span>
-              <span class="system-copy"><strong>Security system <span class="critical-mark" aria-label="critical system" title="Critical system">!</span></strong><small>START 30 kWh</small><small>RUN 1.2 kWh/min · ESSENTIAL</small></span>
-              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">ONLINE</span></span>
+              <span class="system-copy"><strong>Security system <span class="critical-mark" aria-label="critical system" title="Critical system">!</span></strong><small class="system-role">Perimeter defense shield</small><small>START 30 kWh · 1.2/min · ESSENTIAL</small></span>
+              <span class="system-state"><span class="system-indicator" aria-hidden="true"></span><span class="system-state-label">OFFLINE</span></span>
             </button>
           </div>
         </section>
@@ -87,11 +140,11 @@
             <span class="storage-icon" aria-hidden="true">▥</span>
             <div class="storage-copy">
               <span class="eyebrow">ENERGY RESERVE</span>
-              <strong><span id="battery-label">38</span><small> / 100 kWh</small></strong>
+              <strong><span id="battery-label">74.0</span><small> / 100 kWh</small></strong>
             </div>
-            <strong class="battery-percent" id="battery-percent">38%</strong>
+            <strong class="battery-percent" id="battery-percent">74%</strong>
           </div>
-          <div class="battery-bank" role="progressbar" aria-label="Battery storage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38">
+          <div class="battery-bank" role="progressbar" aria-label="Battery storage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="74">
             <span id="battery-fill"></span>
             <span id="battery-cells" aria-hidden="true"></span>
           </div>

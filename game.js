@@ -14,11 +14,44 @@ const interactionHint = document.querySelector("#interaction-hint");
 const emergencyWarning = document.querySelector("#emergency-warning");
 const emergencyMessage = document.querySelector("#emergency-message");
 const survivalTimer = document.querySelector("#survival-timer");
+const missionBanner = document.querySelector("#mission-banner");
+const missionStepBadge = document.querySelector("#mission-step-badge");
+const missionChecklist = document.querySelector("#mission-checklist");
+const missionInstruction = document.querySelector("#mission-instruction");
+const missionProgressWrap = document.querySelector("#mission-progress-wrap");
+const survivalHoldLabel = document.querySelector("#survival-hold-label");
+const missionProgressFill = document.querySelector("#mission-progress-fill");
+const missionProgressBar = document.querySelector(".mission-progress-bar");
+const openGuideBtn = document.querySelector("#open-guide-btn");
+const resetLevelBtn = document.querySelector("#reset-level-btn");
+const briefingOverlay = document.querySelector("#briefing-overlay");
+const briefingTabs = document.querySelector("#briefing-tabs");
+const briefingDetail = document.querySelector("#briefing-detail");
+const briefingPrevBtn = document.querySelector("#briefing-prev-btn");
+const briefingSkipBtn = document.querySelector("#briefing-skip-btn");
+const briefingNextBtn = document.querySelector("#briefing-next-btn");
+const resultOverlay = document.querySelector("#result-overlay");
+const resultEyebrow = document.querySelector("#result-eyebrow");
+const resultTitle = document.querySelector("#result-title");
+const resultSummary = document.querySelector("#result-summary");
+const resultStats = document.querySelector("#result-stats");
+const resultReplayBtn = document.querySelector("#result-replay-btn");
+const resultContinueBtn = document.querySelector("#result-continue-btn");
 
 const WORLD = { width: 960, height: 440 };
 const MAX_ENERGY = 100;
 const CONSERVATION_INTERVAL = 30;
+const LEVEL1_SURVIVAL_GOAL = 30;
 const PLAYER = { halfWidth: 13, topOffset: -34, bottomOffset: 16, speed: 175 };
+const SYSTEM_ORDER = ["oxygen", "lighting", "security", "heating", "communications"];
+const STAGES = {
+  ACTIVATE_ESSENTIALS: "activate_essentials",
+  DEACTIVATE_UNNECESSARY: "deactivate_unnecessary",
+  MAINTAIN_SURVIVAL: "maintain_survival",
+  COMPLETE: "complete",
+  FAILED: "failed",
+  FREEPLAY: "freeplay",
+};
 const keys = new Set();
 const obstacles = [
   { x: 283, y: 96, width: 394, height: 52 },
@@ -35,34 +68,134 @@ const obstacles = [
   { x: 898, y: 270, width: 16, height: 64 },
 ];
 const systemStations = [
-  { id: "heating", name: "HEATING SYSTEM", x: 188, y: 352 },
-  { id: "communications", name: "COMMUNICATION SYSTEM", x: 125, y: 139 },
-  { id: "oxygen", name: "OXYGEN GENERATOR", x: 705, y: 282 },
-  { id: "lighting", name: "LIGHTING SYSTEM", x: 680, y: 235 },
-  { id: "security", name: "SECURITY SYSTEM", x: 906, y: 270 },
+  { id: "heating", name: "HEATING SYSTEM", x: 188, y: 352, beaconX: 190, beaconY: 308 },
+  { id: "communications", name: "COMMUNICATION SYSTEM", x: 125, y: 139, beaconX: 125, beaconY: 139 },
+  { id: "oxygen", name: "OXYGEN GENERATOR", x: 705, y: 282, beaconX: 740, beaconY: 291 },
+  { id: "lighting", name: "LIGHTING SYSTEM", x: 680, y: 235, beaconX: 741, beaconY: 236 },
+  { id: "security", name: "SECURITY SYSTEM", x: 906, y: 270, beaconX: 906, beaconY: 286 },
 ];
+const SYSTEM_TEMPLATES = {
+  oxygen: {
+    name: "OXYGEN GENERATOR",
+    shortName: "Oxygen",
+    icon: "O₂",
+    initialActive: false,
+    startupCost: 18,
+    drainPerMinute: .8,
+    essential: true,
+    critical: true,
+    description: "Produces and circulates breathable air inside Haven 07. If turned off, shelter oxygen rapidly becomes unsafe.",
+    guidance: "ESSENTIAL · Activate and keep ONLINE to survive.",
+  },
+  lighting: {
+    name: "LIGHTING SYSTEM",
+    shortName: "Lighting",
+    icon: "☼",
+    initialActive: false,
+    startupCost: 14,
+    drainPerMinute: .6,
+    essential: true,
+    critical: false,
+    description: "Illuminates shelter corridors and work bays so you can safely navigate and operate systems during the night cycle.",
+    guidance: "ESSENTIAL · Activate and keep ONLINE for safe operations.",
+  },
+  security: {
+    name: "SECURITY SYSTEM",
+    shortName: "Security",
+    icon: "◉",
+    initialActive: false,
+    startupCost: 30,
+    drainPerMinute: 1.2,
+    essential: true,
+    critical: true,
+    description: "Maintains the protective perimeter field around Haven 07 against external night hazards.",
+    guidance: "ESSENTIAL · Activate and keep ONLINE to guard the shelter.",
+  },
+  heating: {
+    name: "HEATING SYSTEM",
+    shortName: "Heating",
+    icon: "♨",
+    initialActive: true,
+    startupCost: 26,
+    drainPerMinute: 2.0,
+    essential: false,
+    critical: false,
+    description: "Warms the shelter in freezing weather, but draws a heavy 2.0 kWh/min. Tonight's temperature is mild—it is currently wasting energy.",
+    guidance: "OPTIONAL · Deactivate tonight to recover 26 kWh and stop heavy drain.",
+  },
+  communications: {
+    name: "COMMUNICATION SYSTEM",
+    shortName: "Comms",
+    icon: "⌖",
+    initialActive: false,
+    startupCost: 18,
+    drainPerMinute: .4,
+    essential: false,
+    critical: false,
+    description: "Powers the long-range radio dish for off-world transmissions. Not required to survive tonight's local cycle.",
+    guidance: "OPTIONAL · Leave OFFLINE tonight to conserve reserve energy.",
+  },
+};
+
+function createInitialSystems() {
+  const systems = {};
+  for (const [id, template] of Object.entries(SYSTEM_TEMPLATES)) {
+    systems[id] = { ...template, active: template.initialActive };
+  }
+  return systems;
+}
+
 const game = {
   lastFrame: 0,
   elapsed: 0,
+  visualTime: 0,
   lastTimerSecond: -1,
   lastHudSecond: -1,
   energy: MAX_ENERGY,
   efficientTime: 0,
   conservationCredits: 0,
-  feedback: "SWITCH SYSTEMS OFF TO RESTORE ENERGY",
+  feedback: "LEVEL 01 · COMPLETE BRIEFING TO BEGIN",
   player: { x: 480, y: 390, facing: 1, walkTime: 0, moving: false },
   nearbySystem: null,
-  systems: {
-    oxygen: { name: "OXYGEN GENERATOR", active: true, startupCost: 18, drainPerMinute: .8, essential: true, critical: true },
-    lighting: { name: "LIGHTING SYSTEM", active: true, startupCost: 14, drainPerMinute: .6, essential: true, critical: false },
-    heating: { name: "HEATING SYSTEM", active: false, startupCost: 26, drainPerMinute: 2, essential: false, critical: false },
-    communications: { name: "COMMUNICATION SYSTEM", active: false, startupCost: 18, drainPerMinute: .4, essential: false, critical: false },
-    security: { name: "SECURITY SYSTEM", active: false, startupCost: 30, drainPerMinute: 1.2, essential: false, critical: true },
+  systems: createInitialSystems(),
+  level: {
+    stage: STAGES.ACTIVATE_ESSENTIALS,
+    briefingOpen: true,
+    briefingIndex: 0,
+    seenSystems: new Set([SYSTEM_ORDER[0]]),
+    hasCompletedBriefing: false,
+    survivalHoldTime: 0,
   },
 };
-game.energy = MAX_ENERGY - Object.values(game.systems).reduce(
-  (used, system) => used + (system.active ? system.startupCost : 0), 0
-);
+
+function resetLevel1(showBriefing = true) {
+  game.elapsed = 0;
+  game.lastTimerSecond = -1;
+  game.lastHudSecond = -1;
+  game.efficientTime = 0;
+  game.conservationCredits = 0;
+  game.player = { x: 480, y: 390, facing: 1, walkTime: 0, moving: false };
+  game.nearbySystem = null;
+  game.systems = createInitialSystems();
+  game.energy = MAX_ENERGY - Object.values(game.systems).reduce(
+    (used, system) => used + (system.active ? system.startupCost : 0), 0
+  );
+  game.level.stage = STAGES.ACTIVATE_ESSENTIALS;
+  game.level.briefingOpen = showBriefing;
+  game.level.briefingIndex = 0;
+  game.level.seenSystems = new Set([SYSTEM_ORDER[0]]);
+  game.level.hasCompletedBriefing = !showBriefing;
+  game.level.survivalHoldTime = 0;
+  game.feedback = showBriefing
+    ? "LEVEL 01 · REVIEW THE FIVE POWER SYSTEMS"
+    : "ACTIVATE ESSENTIAL SYSTEMS · OXYGEN, LIGHTING & SECURITY";
+  resultOverlay.hidden = true;
+  renderBriefing();
+  updateLevelProgression();
+  updateHud();
+  updateSurvivalTimer();
+  updateNearbySystem();
+}
 
 const stars = Array.from({ length: 46 }, (_, index) => ({
   x: (index * 197 + 61) % WORLD.width,
@@ -81,7 +214,286 @@ function resizeCanvas() {
   );
 }
 
+function isSimulationPaused() {
+  return (
+    game.level.briefingOpen ||
+    game.level.stage === STAGES.COMPLETE ||
+    game.level.stage === STAGES.FAILED
+  );
+}
+
+function getEssentialsStatus() {
+  return SYSTEM_ORDER
+    .filter((id) => game.systems[id].essential)
+    .map((id) => ({ id, system: game.systems[id] }));
+}
+
+function getOptionalStatus() {
+  return SYSTEM_ORDER
+    .filter((id) => !game.systems[id].essential)
+    .map((id) => ({ id, system: game.systems[id] }));
+}
+
+function areAllEssentialsOnline() {
+  return getEssentialsStatus().every(({ system }) => system.active);
+}
+
+function areAllOptionalsOffline() {
+  return getOptionalStatus().every(({ system }) => !system.active);
+}
+
+function areSurvivalConditionsMet() {
+  return game.energy > 0 && areAllEssentialsOnline() && areAllOptionalsOffline();
+}
+
+function formatDuration(totalSeconds) {
+  const rounded = Math.floor(totalSeconds);
+  const minutes = Math.floor(rounded / 60);
+  const seconds = rounded % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateLevelProgression() {
+  const { level } = game;
+  if (level.stage === STAGES.COMPLETE || level.stage === STAGES.FAILED) return;
+
+  if (game.energy <= 0) {
+    level.stage = STAGES.FAILED;
+    showResultOverlay(false);
+    return;
+  }
+
+  if (level.stage === STAGES.ACTIVATE_ESSENTIALS && areAllEssentialsOnline()) {
+    level.stage = areAllOptionalsOffline()
+      ? STAGES.MAINTAIN_SURVIVAL
+      : STAGES.DEACTIVATE_UNNECESSARY;
+    if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
+      game.feedback = "CONSERVATION OPTIMAL · MAINTAIN SURVIVAL FOR 30S";
+    } else {
+      game.feedback = "ESSENTIALS ONLINE · DEACTIVATE UNNECESSARY SYSTEMS";
+    }
+  } else if (level.stage === STAGES.DEACTIVATE_UNNECESSARY) {
+    if (!areAllEssentialsOnline()) {
+      level.stage = STAGES.ACTIVATE_ESSENTIALS;
+    } else if (areAllOptionalsOffline()) {
+      level.stage = STAGES.MAINTAIN_SURVIVAL;
+      game.feedback = "CONSERVATION OPTIMAL · MAINTAIN SURVIVAL FOR 30S";
+    }
+  } else if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
+    if (!areAllEssentialsOnline()) {
+      level.survivalHoldTime = 0;
+      level.stage = STAGES.ACTIVATE_ESSENTIALS;
+      game.feedback = "ESSENTIAL SYSTEMS OFFLINE · RESTORE THEM TO RESUME SURVIVAL";
+    } else if (!areAllOptionalsOffline()) {
+      level.survivalHoldTime = 0;
+      level.stage = STAGES.DEACTIVATE_UNNECESSARY;
+      game.feedback = "UNNECESSARY SYSTEM ACTIVE · DEACTIVATE IT TO RESUME SURVIVAL";
+    } else if (level.survivalHoldTime >= LEVEL1_SURVIVAL_GOAL) {
+      level.stage = STAGES.COMPLETE;
+      showResultOverlay(true);
+      return;
+    }
+  }
+
+  renderMissionBanner();
+}
+
+function renderMissionBanner() {
+  const { level } = game;
+  const essentials = getEssentialsStatus();
+  const optionals = getOptionalStatus();
+  const survivalMet = areSurvivalConditionsMet();
+
+  missionBanner.classList.remove("is-complete", "is-warning");
+  missionProgressWrap.hidden = level.stage !== STAGES.MAINTAIN_SURVIVAL;
+
+  if (level.briefingOpen && !level.hasCompletedBriefing) {
+    missionStepBadge.textContent = "STEP 1 OF 4 · BRIEFING";
+    missionChecklist.innerHTML = SYSTEM_ORDER.map((id) => {
+      const seen = level.seenSystems.has(id);
+      const sys = game.systems[id];
+      return `<span class="mission-check-item ${seen ? "is-done" : ""}">${seen ? "✓" : "○"} ${sys.shortName}</span>`;
+    }).join("");
+    missionInstruction.textContent =
+      "Inspect all five power systems and their functions in the orientation guide to begin Level 1.";
+    return;
+  }
+
+  if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
+    missionStepBadge.textContent = "STEP 2 OF 4 · ACTIVATE ESSENTIALS";
+    missionChecklist.innerHTML = essentials.map(({ system }) => {
+      const done = system.active;
+      return `<span class="mission-check-item ${done ? "is-done" : ""}">${done ? "✓" : "○"} ${system.shortName}</span>`;
+    }).join("");
+
+    const missingEssential = essentials.find(({ system }) => !system.active);
+    if (missingEssential && game.energy < missingEssential.system.startupCost) {
+      missionBanner.classList.add("is-warning");
+      missionInstruction.textContent =
+        `Not enough energy for ${missingEssential.system.shortName} (${missingEssential.system.startupCost} kWh). Deactivate an optional system (Heating or Comms) first to recover startup power.`;
+    } else {
+      missionInstruction.textContent =
+        "Activate all 3 essential systems (Oxygen, Lighting, Security). Walk near a teal beacon and press E, or click its card below.";
+    }
+    return;
+  }
+
+  if (level.stage === STAGES.DEACTIVATE_UNNECESSARY) {
+    missionStepBadge.textContent = "STEP 3 OF 4 · CONSERVE POWER";
+    missionChecklist.innerHTML = optionals.map(({ system }) => {
+      const off = !system.active;
+      return `<span class="mission-check-item ${off ? "is-done" : "is-alert"}">${off ? "✓" : "!"} ${system.shortName} Off</span>`;
+    }).join("");
+    missionInstruction.textContent =
+      "Heating is burning 2.0 kWh/min unnecessarily! Deactivate all active optional systems to refund their startup energy and cut drain.";
+    return;
+  }
+
+  if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
+    missionStepBadge.textContent = "STEP 4 OF 4 · MAINTAIN SURVIVAL";
+    const holdSeconds = Math.min(LEVEL1_SURVIVAL_GOAL, Math.floor(level.survivalHoldTime));
+    const percent = Math.min(100, (level.survivalHoldTime / LEVEL1_SURVIVAL_GOAL) * 100);
+    survivalHoldLabel.textContent = `${holdSeconds} / ${LEVEL1_SURVIVAL_GOAL}s`;
+    missionProgressFill.style.width = `${percent.toFixed(1)}%`;
+    missionProgressBar.setAttribute("aria-valuenow", String(holdSeconds));
+
+    if (survivalMet) {
+      missionChecklist.innerHTML =
+        `<span class="mission-check-item is-done">✓ Essentials Online</span>` +
+        `<span class="mission-check-item is-done">✓ Unnecessary Offline</span>`;
+      missionInstruction.textContent =
+        "Survival conditions stable! Keep essentials ONLINE and unnecessary systems OFFLINE for 30 seconds to complete Level 1.";
+    } else {
+      missionBanner.classList.add("is-warning");
+      const fixes = [];
+      essentials.forEach(({ system }) => {
+        if (!system.active) fixes.push(`Activate ${system.shortName}`);
+      });
+      optionals.forEach(({ system }) => {
+        if (system.active) fixes.push(`Deactivate ${system.shortName}`);
+      });
+      missionChecklist.innerHTML =
+        `<span class="mission-check-item ${areAllEssentialsOnline() ? "is-done" : "is-alert"}">${areAllEssentialsOnline() ? "✓" : "!"} Essentials</span>` +
+        `<span class="mission-check-item ${areAllOptionalsOffline() ? "is-done" : "is-alert"}">${areAllOptionalsOffline() ? "✓" : "!"} Optionals Off</span>`;
+      missionInstruction.textContent =
+        `Survival hold paused! ${fixes.join(" and ")} to resume the countdown.`;
+    }
+    return;
+  }
+
+  if (level.stage === STAGES.COMPLETE || level.stage === STAGES.FREEPLAY) {
+    missionBanner.classList.add("is-complete");
+    missionStepBadge.textContent = level.stage === STAGES.FREEPLAY
+      ? "LEVEL 01 · FREEPLAY"
+      : "LEVEL 01 · COMPLETE";
+    missionChecklist.innerHTML =
+      `<span class="mission-check-item is-done">✓ Essentials Mastered</span>` +
+      `<span class="mission-check-item is-done">✓ Waste Eliminated</span>`;
+    missionInstruction.textContent =
+      "Level 1 objectives complete! Continue keeping essentials online and unnecessary systems off to earn conservation credits.";
+    return;
+  }
+
+  if (level.stage === STAGES.FAILED) {
+    missionBanner.classList.add("is-warning");
+    missionStepBadge.textContent = "LEVEL 01 · BLACKOUT";
+    missionChecklist.innerHTML = `<span class="mission-check-item is-alert">! 0.0 kWh Reserve</span>`;
+    missionInstruction.textContent =
+      "Shelter battery depleted! Reset Level 1 and shut down unnecessary high-drain systems early.";
+  }
+}
+
+function renderBriefing() {
+  const { level } = game;
+  briefingOverlay.hidden = !level.briefingOpen;
+  if (!level.briefingOpen) return;
+
+  const activeId = SYSTEM_ORDER[level.briefingIndex];
+  level.seenSystems.add(activeId);
+  const sys = game.systems[activeId];
+
+  briefingTabs.innerHTML = SYSTEM_ORDER.map((id, index) => {
+    const item = game.systems[id];
+    const isActive = index === level.briefingIndex;
+    const isSeen = level.seenSystems.has(id);
+    return `<button class="briefing-tab ${isActive ? "is-active" : ""} ${isSeen ? "is-seen" : ""}" type="button" role="tab" aria-selected="${isActive}" data-brief-index="${index}">${item.icon} ${item.shortName}</button>`;
+  }).join("");
+
+  briefingDetail.innerHTML = `
+    <div class="briefing-detail-head">
+      <div class="briefing-detail-title">
+        <span class="briefing-detail-icon" aria-hidden="true">${sys.icon}</span>
+        <span>${sys.name}</span>
+      </div>
+      <span class="briefing-badge ${sys.essential ? "is-essential" : "is-optional"}">${sys.essential ? "ESSENTIAL" : "OPTIONAL"}</span>
+    </div>
+    <p class="briefing-detail-desc">${sys.description}</p>
+    <div class="briefing-detail-meta">
+      <span>STARTUP: <strong>${sys.startupCost} kWh</strong></span>
+      <span>RUNNING DRAIN: <strong>${sys.drainPerMinute.toFixed(1)} kWh/min</strong></span>
+      <span>ROLE: <strong>${sys.guidance}</strong></span>
+    </div>
+  `;
+
+  briefingPrevBtn.disabled = level.briefingIndex === 0;
+  const isLast = level.briefingIndex === SYSTEM_ORDER.length - 1;
+  if (level.hasCompletedBriefing) {
+    briefingNextBtn.textContent = isLast ? "RESUME LEVEL 1" : "NEXT SYSTEM";
+    briefingSkipBtn.textContent = "CLOSE GUIDE";
+  } else {
+    briefingNextBtn.textContent = isLast ? "START LEVEL 1" : "NEXT SYSTEM";
+    briefingSkipBtn.textContent = "SKIP GUIDE";
+  }
+
+  renderMissionBanner();
+}
+
+function closeBriefing() {
+  game.level.briefingOpen = false;
+  game.level.hasCompletedBriefing = true;
+  if (game.level.stage === STAGES.ACTIVATE_ESSENTIALS && game.elapsed === 0) {
+    game.feedback = "ACTIVATE ESSENTIAL SYSTEMS · OXYGEN, LIGHTING & SECURITY";
+  }
+  renderBriefing();
+  updateLevelProgression();
+  updateHud();
+}
+
+function showResultOverlay(won) {
+  resultOverlay.hidden = false;
+  if (won) {
+    resultEyebrow.textContent = "LEVEL 01 COMPLETE";
+    resultTitle.textContent = "Survival Conditions Maintained";
+    resultSummary.textContent =
+      "You introduced yourself to Haven 07's grid, activated all essential life-support systems, shut down unnecessary high-drain equipment, and maintained stable survival conditions.";
+    resultContinueBtn.hidden = false;
+    resultStats.innerHTML = `
+      <div class="result-stat"><span>SURVIVAL TIME</span><strong>${formatDuration(game.elapsed)}</strong></div>
+      <div class="result-stat"><span>ENERGY REMAINING</span><strong>${game.energy.toFixed(1)} / ${MAX_ENERGY} kWh</strong></div>
+      <div class="result-stat"><span>ACTIVE SYSTEMS</span><strong>3 / 5 (ESSENTIALS)</strong></div>
+      <div class="result-stat"><span>CONSERVATION CREDITS</span><strong>+${game.conservationCredits}</strong></div>
+    `;
+  } else {
+    resultEyebrow.textContent = "SHELTER BLACKOUT";
+    resultTitle.textContent = "Energy Reserve Depleted";
+    resultSummary.textContent =
+      "Haven 07 ran out of battery power before survival stability was reached. Remember to deactivate optional systems like Heating (2.0 kWh/min) to recover startup energy and stop waste.";
+    resultContinueBtn.hidden = true;
+    resultStats.innerHTML = `
+      <div class="result-stat"><span>TIME SURVIVED</span><strong>${formatDuration(game.elapsed)}</strong></div>
+      <div class="result-stat"><span>SURVIVAL HOLD</span><strong>${Math.floor(game.level.survivalHoldTime)} / ${LEVEL1_SURVIVAL_GOAL}s</strong></div>
+    `;
+  }
+  renderMissionBanner();
+}
+
 function update(deltaTime) {
+  game.visualTime += deltaTime;
+  if (isSimulationPaused()) {
+    updateNearbySystem();
+    return;
+  }
+
   game.elapsed += deltaTime;
   const systems = Object.values(game.systems);
   const activeDrain = systems.reduce(
@@ -89,9 +501,7 @@ function update(deltaTime) {
   );
   game.energy = Math.max(0, game.energy - activeDrain * deltaTime / 60);
 
-  const efficient = game.energy > 0 && systems.every(
-    (system) => system.essential ? system.active : !system.active
-  );
+  const efficient = areSurvivalConditionsMet();
   if (efficient) {
     game.efficientTime += deltaTime;
     if (game.efficientTime >= CONSERVATION_INTERVAL) {
@@ -100,8 +510,14 @@ function update(deltaTime) {
       game.conservationCredits += creditsEarned;
       game.feedback = `CONSERVATION BONUS · +${creditsEarned} CREDIT${creditsEarned === 1 ? "" : "S"}`;
     }
+    if (game.level.stage === STAGES.MAINTAIN_SURVIVAL) {
+      game.level.survivalHoldTime += deltaTime;
+    }
   } else {
     game.efficientTime = 0;
+    if (game.level.stage === STAGES.MAINTAIN_SURVIVAL) {
+      game.level.survivalHoldTime = 0;
+    }
   }
 
   const player = game.player;
@@ -130,6 +546,7 @@ function update(deltaTime) {
   }
   if (player.moving) player.walkTime += deltaTime * 10;
 
+  updateLevelProgression();
   updateNearbySystem();
 }
 
@@ -163,9 +580,11 @@ function updateNearbySystem() {
   }
 
   game.nearbySystem = nearestDistance <= 58 ? nearest : null;
-  if (game.nearbySystem) {
-    const active = game.systems[game.nearbySystem.id].active;
-    const prompt = `${active ? "DEACTIVATE" : "ACTIVATE"} ${game.nearbySystem.name}`;
+  if (game.nearbySystem && !isSimulationPaused()) {
+    const system = game.systems[game.nearbySystem.id];
+    const roleTag = system.essential ? "ESSENTIAL" : "OPTIONAL";
+    const costTag = system.active ? `+${system.startupCost} kWh` : `-${system.startupCost} kWh`;
+    const prompt = `${system.active ? "DEACTIVATE" : "ACTIVATE"} ${game.nearbySystem.name} · ${roleTag} (${costTag})`;
     if (interactionHint.dataset.prompt !== prompt) {
       interactionHint.innerHTML = `<kbd>E</kbd> ${prompt}`;
       interactionHint.dataset.prompt = prompt;
@@ -187,6 +606,7 @@ function interactWithNearbySystem() {
 }
 
 function toggleSystem(id) {
+  if (isSimulationPaused()) return;
   const system = game.systems[id];
   if (!system) {
     game.feedback = "SYSTEM UNAVAILABLE · POWER STATE UNCHANGED";
@@ -206,6 +626,7 @@ function toggleSystem(id) {
     game.feedback = `INSUFFICIENT ENERGY · ${system.name} NEEDS ${system.startupCost} kWh`;
   }
 
+  updateLevelProgression();
   updateHud();
   updateNearbySystem();
 }
@@ -223,7 +644,7 @@ function drawBackground() {
   context.fillRect(0, 0, WORLD.width, WORLD.height);
 
   stars.forEach((star) => {
-    const shimmer = .48 + Math.sin(game.elapsed * 1.4 + star.phase) * .22;
+    const shimmer = .48 + Math.sin(game.visualTime * 1.4 + star.phase) * .22;
     context.globalAlpha = shimmer;
     context.fillStyle = "#b5e6db";
     context.beginPath();
@@ -446,14 +867,14 @@ function drawOxygenGenerator() {
   context.strokeStyle = active ? "#70d8cb" : "#53676b";
   context.lineWidth = 2;
   context.beginPath();
-  context.arc(740, 305, 5, game.elapsed, game.elapsed + Math.PI * 1.6);
+  context.arc(740, 305, 5, game.visualTime, game.visualTime + Math.PI * 1.6);
   context.stroke();
   if (active) {
     context.fillStyle = "rgba(155, 242, 226, .8)";
     context.beginPath();
-    context.arc(728, 258 - (game.elapsed * 8 % 18), 2, 0, Math.PI * 2);
-    context.arc(746, 255 - (game.elapsed * 6 % 20), 1.5, 0, Math.PI * 2);
-    context.arc(758, 260 - (game.elapsed * 7 % 17), 2, 0, Math.PI * 2);
+    context.arc(728, 258 - (game.visualTime * 8 % 18), 2, 0, Math.PI * 2);
+    context.arc(746, 255 - (game.visualTime * 6 % 20), 1.5, 0, Math.PI * 2);
+    context.arc(758, 260 - (game.visualTime * 7 % 17), 2, 0, Math.PI * 2);
     context.fill();
   }
 }
@@ -530,14 +951,14 @@ function drawPowerCore() {
     context.strokeStyle = `rgba(104, 230, 207, ${.25 + strength * .27})`;
     context.lineWidth = 2;
     context.beginPath();
-    context.ellipse(480, y, 23 + Math.sin(game.elapsed * 1.5 + ring) * 2, 7, 0, 0, Math.PI * 2);
+    context.ellipse(480, y, 23 + Math.sin(game.visualTime * 1.5 + ring) * 2, 7, 0, 0, Math.PI * 2);
     context.stroke();
   }
   context.fillStyle = "#b6ffe6";
   context.shadowColor = "#54e1c4";
   context.shadowBlur = 18;
   context.beginPath();
-  context.arc(480, 241, 11 + Math.sin(game.elapsed * 2) * 1.5, 0, Math.PI * 2);
+  context.arc(480, 241, 11 + Math.sin(game.visualTime * 2) * 1.5, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
 
@@ -665,6 +1086,82 @@ function drawPlayer() {
   context.restore();
 }
 
+function getGuidedTargets() {
+  const targets = [];
+  const { level } = game;
+  if (level.briefingOpen) {
+    const id = SYSTEM_ORDER[level.briefingIndex];
+    const sys = game.systems[id];
+    targets.push({ id, action: sys.essential ? "ESSENTIAL" : "OPTIONAL", tone: sys.essential ? "teal" : "amber" });
+    return targets;
+  }
+
+  if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
+    SYSTEM_ORDER.forEach((id) => {
+      const sys = game.systems[id];
+      if (sys.essential && !sys.active) {
+        targets.push({ id, action: "ACTIVATE", tone: "teal" });
+      }
+    });
+  } else if (level.stage === STAGES.DEACTIVATE_UNNECESSARY) {
+    SYSTEM_ORDER.forEach((id) => {
+      const sys = game.systems[id];
+      if (!sys.essential && sys.active) {
+        targets.push({ id, action: "TURN OFF", tone: "amber" });
+      }
+    });
+  } else if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
+    SYSTEM_ORDER.forEach((id) => {
+      const sys = game.systems[id];
+      if (sys.essential && !sys.active) {
+        targets.push({ id, action: "ACTIVATE", tone: "teal" });
+      } else if (!sys.essential && sys.active) {
+        targets.push({ id, action: "TURN OFF", tone: "amber" });
+      }
+    });
+  }
+  return targets;
+}
+
+function drawGuidanceBeacons() {
+  const targets = getGuidedTargets();
+  if (targets.length === 0) return;
+
+  const pulse = 0.5 + 0.5 * Math.sin(game.visualTime * 4);
+  targets.forEach(({ id, action, tone }) => {
+    const station = systemStations.find((item) => item.id === id);
+    if (!station) return;
+    const x = station.beaconX;
+    const y = station.beaconY;
+    const stroke = tone === "teal" ? "rgba(110, 240, 208," : "rgba(244, 165, 102,";
+    const fill = tone === "teal" ? "#9ff6df" : "#ffd2a3";
+
+    context.save();
+    context.strokeStyle = `${stroke} ${0.42 + pulse * 0.45})`;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(x, y, 24 + pulse * 7, 0, Math.PI * 2);
+    context.stroke();
+
+    context.fillStyle = "rgba(8, 21, 27, .88)";
+    context.strokeStyle = `${stroke} .7)`;
+    context.lineWidth = 1;
+    const labelWidth = 66;
+    const labelX = Math.max(12, Math.min(WORLD.width - labelWidth - 12, x - labelWidth / 2));
+    const labelY = Math.max(18, y - 42);
+    context.beginPath();
+    context.roundRect(labelX, labelY, labelWidth, 16, 4);
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = fill;
+    context.font = "800 8px Segoe UI, sans-serif";
+    context.textAlign = "center";
+    context.fillText(action, labelX + labelWidth / 2, labelY + 11);
+    context.restore();
+  });
+}
+
 function render() {
   context.clearRect(0, 0, WORLD.width, WORLD.height);
   drawBackground();
@@ -679,6 +1176,7 @@ function render() {
   drawBatteryBank(519, game.energy);
   drawDecorations();
   drawPlayer();
+  drawGuidanceBeacons();
 }
 
 function updateHud() {
@@ -708,11 +1206,16 @@ function updateHud() {
   if (emergencyMessage.textContent !== warningText) emergencyMessage.textContent = warningText;
   emergencyWarning.hidden = warnings.length === 0;
 
+  const guided = new Map(getGuidedTargets().map((item) => [item.id, item.tone]));
   systemButtons.forEach((button) => {
-    const system = game.systems[button.dataset.system];
+    const id = button.dataset.system;
+    const system = game.systems[id];
     const active = system.active;
+    const guideTone = guided.get(id);
     button.classList.toggle("is-on", active);
     button.classList.toggle("is-critical", system.critical);
+    button.classList.toggle("is-guided", guideTone === "teal");
+    button.classList.toggle("is-guided-off", guideTone === "amber");
     button.setAttribute("aria-pressed", String(active));
     button.querySelector(".system-state-label").textContent = active ? "ONLINE" : "OFFLINE";
   });
@@ -722,9 +1225,7 @@ function updateSurvivalTimer() {
   const totalSeconds = Math.floor(game.elapsed);
   if (totalSeconds === game.lastTimerSecond) return;
   game.lastTimerSecond = totalSeconds;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  survivalTimer.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  survivalTimer.textContent = formatDuration(totalSeconds);
 }
 
 function gameLoop(timestamp) {
@@ -749,9 +1250,69 @@ function init() {
     });
   });
 
+  briefingTabs.addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-brief-index]");
+    if (!tab) return;
+    game.level.briefingIndex = Number(tab.dataset.briefIndex);
+    renderBriefing();
+    updateHud();
+  });
+
+  briefingPrevBtn.addEventListener("click", () => {
+    if (game.level.briefingIndex > 0) {
+      game.level.briefingIndex -= 1;
+      renderBriefing();
+      updateHud();
+    }
+  });
+
+  briefingNextBtn.addEventListener("click", () => {
+    if (game.level.briefingIndex < SYSTEM_ORDER.length - 1) {
+      game.level.briefingIndex += 1;
+      renderBriefing();
+      updateHud();
+    } else {
+      closeBriefing();
+    }
+  });
+
+  briefingSkipBtn.addEventListener("click", () => {
+    closeBriefing();
+  });
+
+  openGuideBtn.addEventListener("click", () => {
+    if (game.level.stage === STAGES.COMPLETE || game.level.stage === STAGES.FAILED) return;
+    game.level.briefingOpen = true;
+    game.level.briefingIndex = 0;
+    renderBriefing();
+    updateHud();
+  });
+
+  resetLevelBtn.addEventListener("click", () => {
+    resetLevel1(false);
+  });
+
+  resultReplayBtn.addEventListener("click", () => {
+    resetLevel1(false);
+  });
+
+  resultContinueBtn.addEventListener("click", () => {
+    game.level.stage = STAGES.FREEPLAY;
+    resultOverlay.hidden = true;
+    game.feedback = "FREEPLAY MODE · KEEP ESSENTIALS ONLINE TO EARN CREDITS";
+    renderMissionBanner();
+    updateHud();
+  });
+
   const movementKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "s", "w"];
   window.addEventListener("keydown", (event) => {
     const key = normalizeKey(event.key);
+    if (key === "Escape" && game.level.briefingOpen) {
+      event.preventDefault();
+      closeBriefing();
+      return;
+    }
+    if (isSimulationPaused()) return;
     if (movementKeys.includes(key)) {
       event.preventDefault();
       keys.add(key);
@@ -764,6 +1325,8 @@ function init() {
   window.addEventListener("blur", () => keys.clear());
 
   resizeCanvas();
+  renderBriefing();
+  updateLevelProgression();
   updateHud();
   updateSurvivalTimer();
   updateNearbySystem();
