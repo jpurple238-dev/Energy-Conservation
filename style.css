@@ -522,6 +522,78 @@ h1 {
   color: #e6a36f;
 }
 
+.challenge-panel {
+  position: absolute;
+  bottom: 54px;
+  right: 12px;
+  z-index: 2;
+  width: 210px;
+  padding: 8px;
+  border: 1px solid rgba(230, 163, 111, .34);
+  border-radius: 5px;
+  background: rgba(8, 21, 27, .92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+  backdrop-filter: blur(5px);
+}
+
+.challenge-panel[hidden] {
+  display: none;
+}
+
+.challenge-panel-head,
+.challenge-readouts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.challenge-panel-head {
+  margin-bottom: 6px;
+  color: #b6cfc7;
+  font-size: 7px;
+  letter-spacing: .08em;
+}
+
+.challenge-panel-head span {
+  color: #e6a36f;
+}
+
+.challenge-readouts div {
+  min-width: 62px;
+  text-align: center;
+}
+
+.challenge-readouts span,
+.challenge-readouts strong {
+  display: block;
+}
+
+.challenge-readouts span {
+  color: #71928f;
+  font-size: 6px;
+  letter-spacing: .06em;
+}
+
+.challenge-readouts strong {
+  margin-top: 2px;
+  color: #bde2d4;
+  font-size: 7px;
+}
+
+.challenge-panel button {
+  width: 100%;
+  margin-top: 7px;
+  padding: 6px;
+  border: 1px solid #55b8a4;
+  border-radius: 4px;
+  background: #1b544d;
+  color: #d6fff2;
+  font-size: 8px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .systems-section {
   padding: 15px 0 13px;
   border-bottom: 1px solid #1d353c;

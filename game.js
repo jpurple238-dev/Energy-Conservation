@@ -49,6 +49,13 @@ const tutorialCloseBtn = document.querySelector("#tutorial-close-btn");
 const environmentPanel = document.querySelector("#environment-panel");
 const temperatureIndicator = document.querySelector("#temperature-indicator");
 const airIndicator = document.querySelector("#air-indicator");
+const challengePanel = document.querySelector("#challenge-panel");
+const challengeStatus = document.querySelector("#challenge-status");
+const rechargeIndicator = document.querySelector("#recharge-indicator");
+const maintenanceIndicator = document.querySelector("#maintenance-indicator");
+const failureIndicator = document.querySelector("#failure-indicator");
+const rechargeBtn = document.querySelector("#recharge-btn");
+const resultLevel3Btn = document.querySelector("#result-level3-btn");
 
 const WORLD = { width: 960, height: 440 };
 const MAX_ENERGY = 100;
@@ -57,6 +64,7 @@ const LEVEL1_SURVIVAL_GOAL = 30;
 const LEVEL2_ENERGY_CAP = 70;
 const LEVEL2_STARTING_ENERGY = 66;
 const LEVEL2_SURVIVAL_GOAL = 45;
+const LEVEL2_RECHARGE_AMOUNT = 8;
 const PLAYER = { halfWidth: 13, topOffset: -34, bottomOffset: 16, speed: 175 };
 const SYSTEM_ORDER = ["oxygen", "lighting", "security", "heating", "communications"];
 const STAGES = {
@@ -190,6 +198,14 @@ function loadLevel2Unlock() {
   } catch {
     return false;
   }
+
+  function loadLevel3Unlock() {
+    try {
+      return window.localStorage.getItem("haven07-level3-unlocked") === "true";
+    } catch {
+      return false;
+    }
+  }
 }
 
 const game = {
@@ -216,6 +232,16 @@ const game = {
     tutorialDismissed: false,
     level2Unlocked: loadLevel2Unlock(),
     currentLevel: 1,
+    level3Unlocked: loadLevel3Unlock(),
+    shortageActive: false,
+    rechargeAvailable: false,
+    rechargeCollected: false,
+    maintenanceRequired: false,
+    maintenanceComplete: false,
+    failureId: null,
+    failureUntil: 0,
+    efficiencySwitches: 0,
+    maintenanceTimer: 0,
   },
 };
 
@@ -224,6 +250,7 @@ function resetLevel1(showBriefing = true) {
   sceneEyebrow.textContent = "LEVEL 01 · GUIDED ORIENTATION · SECTOR 07";
   sceneTitle.textContent = "Keep the lights alive.";
   environmentPanel.hidden = true;
+  challengePanel.hidden = true;
   document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
     .forEach((button) => { button.hidden = true; });
   game.level.currentLevel = 1;
@@ -263,6 +290,7 @@ function resetLevel2(showBriefing = true) {
   sceneEyebrow.textContent = "LEVEL 02 · COLD-SNAP MANAGEMENT · SECTOR 07";
   sceneTitle.textContent = "Balance through the storm.";
   environmentPanel.hidden = false;
+  challengePanel.hidden = false;
   document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
     .forEach((button) => { button.hidden = false; });
   game.level.currentLevel = 2;
@@ -285,6 +313,15 @@ function resetLevel2(showBriefing = true) {
   game.systems.temperature.active = false;
   game.systems.ventilation.active = false;
   game.environment = { temperature: 4, airQuality: 62 };
+  game.level.shortageActive = false;
+  game.level.rechargeAvailable = false;
+  game.level.rechargeCollected = false;
+  game.level.maintenanceRequired = false;
+  game.level.maintenanceComplete = false;
+  game.level.maintenanceTimer = 0;
+  game.level.failureId = null;
+  game.level.failureUntil = 0;
+  game.level.efficiencySwitches = 0;
   game.energy = LEVEL2_STARTING_ENERGY;
   game.level.stage = STAGES.ACTIVATE_ESSENTIALS;
   game.level.briefingOpen = showBriefing;
@@ -359,7 +396,9 @@ function areSurvivalConditionsMet() {
       game.systems.ventilation.active &&
       !game.systems.communications.active &&
       game.environment.temperature >= 16 &&
-      game.environment.airQuality >= 90;
+      game.environment.airQuality >= 90 &&
+      game.level.maintenanceComplete &&
+      game.level.failureId === null;
   }
   return game.energy > 0 && areAllEssentialsOnline() && areAllOptionalsOffline();
 }
@@ -391,7 +430,9 @@ function updateLevelProgression() {
       game.systems.ventilation.active &&
       !game.systems.communications.active &&
       game.environment.temperature >= 16 &&
-      game.environment.airQuality >= 90;
+      game.environment.airQuality >= 90 &&
+      game.level.maintenanceComplete &&
+      game.level.failureId === null;
 
     if (level.stage === STAGES.ACTIVATE_ESSENTIALS) {
       if (areAllEssentialsOnline() && climateStable) {
@@ -475,7 +516,7 @@ function renderMissionBanner() {
         `<span class="mission-check-item ${game.systems.temperature.active && game.systems.ventilation.active ? "is-done" : "is-alert"}">${game.systems.temperature.active && game.systems.ventilation.active ? "✓" : "!"} Environment</span>` +
         `<span class="mission-check-item ${!game.systems.communications.active ? "is-done" : "is-alert"}">${!game.systems.communications.active ? "✓" : "!"} Comms Off</span>`;
       missionInstruction.textContent =
-        "Cold snap: keep Oxygen, Lighting, and Security online; activate Heating, Temperature Control, and Ventilation; leave Communications offline.";
+        "Cold snap: keep Oxygen, Lighting, and Security online; activate Heating, Temperature Control, and Ventilation; leave Communications offline; complete the 3-second maintenance check.";
       return;
     }
     if (level.stage === STAGES.MAINTAIN_SURVIVAL) {
@@ -782,12 +823,20 @@ function showResultOverlay(won) {
       resultLevel2Btn.hidden = false;
       resultLevel2Btn.disabled = false;
       resultLevel2Btn.textContent = "ENTER LEVEL 2";
+      resultLevel3Btn.hidden = true;
     } else {
+      game.level.level3Unlocked = true;
+      try {
+        window.localStorage.setItem("haven07-level3-unlocked", "true");
+      } catch {
+        // Progress remains available for this session if storage is unavailable.
+      }
       resultEyebrow.textContent = "LEVEL 02 COMPLETE";
       resultTitle.textContent = "Essential Operations Balanced";
       resultSummary.textContent =
         "You balanced Heating, Temperature Control, Ventilation, lighting, and life support while keeping Communications offline and staying within the strict 70 kWh reserve cap.";
       resultLevel2Btn.hidden = true;
+      resultLevel3Btn.hidden = false;
     }
     resultContinueBtn.hidden = false;
     const activeCount = Object.values(game.systems).filter((system) => system.active).length;
@@ -811,6 +860,7 @@ function showResultOverlay(won) {
       : "Haven 07 ran out of battery power before survival stability was reached. Remember to deactivate optional systems like Heating (2.0 kWh/min) to recover startup energy and stop waste.";
     resultContinueBtn.hidden = true;
     resultLevel2Btn.hidden = true;
+    resultLevel3Btn.hidden = true;
     const holdGoal = game.level.currentLevel === 2 ? LEVEL2_SURVIVAL_GOAL : LEVEL1_SURVIVAL_GOAL;
     resultStats.innerHTML = `
       <div class="result-stat"><span>TIME SURVIVED</span><strong>${formatDuration(game.elapsed)}</strong></div>
@@ -828,11 +878,46 @@ function update(deltaTime) {
   }
 
   game.elapsed += deltaTime;
+  if (game.level.currentLevel === 2) {
+    const elapsed = game.elapsed;
+
+    game.level.shortageActive = (elapsed >= 10 && elapsed < 16) ||
+      (elapsed >= 29 && elapsed < 35);
+    game.level.rechargeAvailable = ((elapsed >= 16 && elapsed < 21) ||
+      (elapsed >= 35 && elapsed < 40)) && !game.level.rechargeCollected;
+
+    if (elapsed >= 8 && !game.level.maintenanceComplete) {
+      game.level.maintenanceRequired = true;
+      if (game.systems.temperature.active && game.systems.ventilation.active) {
+        game.level.maintenanceTimer += deltaTime;
+        if (game.level.maintenanceTimer >= 3) {
+          game.level.maintenanceComplete = true;
+          game.level.maintenanceRequired = false;
+          game.conservationCredits += 1;
+          game.feedback = "MAINTENANCE COMPLETE · +1 EFFICIENCY CREDIT";
+        }
+      } else {
+        game.level.maintenanceTimer = 0;
+      }
+    }
+
+    if (elapsed >= 22 && elapsed < 28 && game.level.failureId === null) {
+      game.level.failureId = "lighting";
+      game.systems.lighting.active = false;
+      game.feedback = "LIGHTING FAILURE · REACTIVATE IMMEDIATELY";
+    }
+    if (elapsed >= 28 && game.level.failureId === "lighting") {
+      game.level.failureId = null;
+      game.feedback = "LIGHTING CIRCUIT RESTORE CHECK COMPLETE";
+    }
+  }
+
   const systems = Object.values(game.systems);
   const activeDrain = systems.reduce(
     (total, system) => total + (system.active ? system.drainPerMinute : 0), 0
   );
-  game.energy = Math.max(0, game.energy - activeDrain * deltaTime / 60);
+  const pressureDrain = game.level.currentLevel === 2 && game.level.shortageActive ? 1.5 : 0;
+  game.energy = Math.max(0, game.energy - (activeDrain + pressureDrain) * deltaTime / 60);
 
   if (game.level.currentLevel === 2) {
     const temperatureTarget =
@@ -964,6 +1049,11 @@ function toggleSystem(id) {
     system.active = false;
     game.energy = Math.min(getEnergyCap(), game.energy + system.startupCost);
     game.feedback = `${system.name} OFFLINE · ${system.startupCost} kWh STARTUP COST RESTORED`;
+    if (game.level.currentLevel === 2 && id === "communications") {
+      game.level.efficiencySwitches += 1;
+      game.conservationCredits += 1;
+      game.feedback = "COMMS SHUT DOWN · +1 EFFICIENCY CREDIT";
+    }
   } else if (game.energy >= system.startupCost) {
     system.active = true;
     game.energy = Math.max(0, game.energy - system.startupCost);
@@ -1583,6 +1673,23 @@ function updateHud() {
   activeDrawLabel.textContent = `${activeDrain.toFixed(1)} kWh/MIN`;
   conservationCreditsLabel.textContent = String(game.conservationCredits);
   environmentPanel.hidden = game.level.currentLevel !== 2;
+  challengePanel.hidden = game.level.currentLevel !== 2;
+  if (game.level.currentLevel === 2) {
+    challengeStatus.textContent = game.level.shortageActive
+      ? "ENERGY SHORTAGE"
+      : "MONITORING";
+    rechargeIndicator.textContent = game.level.rechargeCollected
+      ? "USED"
+      : (game.level.rechargeAvailable ? "AVAILABLE" : "STANDBY");
+    rechargeBtn.hidden = !game.level.rechargeAvailable;
+    rechargeBtn.disabled = game.level.rechargeCollected;
+    maintenanceIndicator.textContent = game.level.maintenanceComplete
+      ? "COMPLETE"
+      : (game.level.maintenanceRequired ? "CHECK REQUIRED" : "NOMINAL");
+    failureIndicator.textContent = game.level.failureId
+      ? `${game.systems[game.level.failureId].shortName} OFF`
+      : "NONE";
+  }
   temperatureIndicator.textContent = `${Math.round(game.environment.temperature)}°C`;
   airIndicator.textContent = `${Math.round(game.environment.airQuality)}%`;
   temperatureIndicator.className = game.environment.temperature >= 16 ? "is-stable" : "is-warning";
@@ -1695,6 +1802,7 @@ function init() {
   resultContinueBtn.addEventListener("click", () => {
     game.level.stage = STAGES.FREEPLAY;
     resultOverlay.hidden = true;
+    if (game.level.currentLevel === 2) challengePanel.hidden = true;
     game.feedback = "FREEPLAY MODE · KEEP ESSENTIALS ONLINE TO EARN CREDITS";
     renderMissionBanner();
     updateHud();
@@ -1709,6 +1817,37 @@ function init() {
   tutorialCloseBtn.addEventListener("click", () => {
     game.level.tutorialDismissed = true;
     tutorialCallout.hidden = true;
+  });
+
+  rechargeBtn.addEventListener("click", () => {
+    if (game.level.currentLevel !== 2 ||
+        !game.level.rechargeAvailable ||
+        game.level.rechargeCollected) return;
+    game.energy = Math.min(LEVEL2_ENERGY_CAP, game.energy + LEVEL2_RECHARGE_AMOUNT);
+    game.level.rechargeCollected = true;
+    game.level.rechargeAvailable = false;
+    game.conservationCredits += 1;
+    game.feedback = `LIMITED RECHARGE · +${LEVEL2_RECHARGE_AMOUNT} kWh · +1 CREDIT`;
+    updateHud();
+  });
+
+  resultLevel3Btn.addEventListener("click", () => {
+    if (!game.level.level3Unlocked) return;
+    levelLabel.textContent = "03";
+    sceneEyebrow.textContent = "LEVEL 03 · NEXT CHALLENGE · SECTOR 07";
+    sceneTitle.textContent = "Prepare for the next shortage.";
+    game.level.stage = STAGES.FREEPLAY;
+    resultOverlay.hidden = true;
+    challengePanel.hidden = true;
+    missionStepBadge.textContent = "LEVEL 03 · UNLOCKED";
+    missionChecklist.innerHTML =
+      `<span class="mission-check-item is-done">✓ Level 2 Complete</span>` +
+      `<span class="mission-check-item is-done">✓ Level 3 Unlocked</span>`;
+    missionInstruction.textContent =
+      "Level 3 is unlocked. The next challenge module is ready for deployment.";
+    game.feedback = "LEVEL 3 UNLOCKED";
+    renderMissionBanner();
+    updateHud();
   });
 
   const movementKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "s", "w"];

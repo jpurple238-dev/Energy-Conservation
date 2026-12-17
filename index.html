@@ -75,6 +75,18 @@
               <strong id="air-indicator">62%</strong>
             </div>
           </aside>
+          <aside class="challenge-panel" id="challenge-panel" aria-live="polite" hidden>
+            <div class="challenge-panel-head">
+              <strong>GRID CHALLENGES</strong>
+              <span id="challenge-status">MONITORING</span>
+            </div>
+            <div class="challenge-readouts">
+              <div><span>RECHARGE</span><strong id="recharge-indicator">STANDBY</strong></div>
+              <div><span>MAINTENANCE</span><strong id="maintenance-indicator">NOMINAL</strong></div>
+              <div><span>FAILURE</span><strong id="failure-indicator">NONE</strong></div>
+            </div>
+            <button type="button" id="recharge-btn" hidden>COLLECT +8 kWh</button>
+          </aside>
           <aside class="tutorial-callout" id="tutorial-callout" aria-live="polite" hidden>
             <div class="tutorial-callout-head">
               <span id="tutorial-step">TUTORIAL · STEP 1</span>
@@ -113,6 +125,7 @@
                 <div class="overlay-actions-right">
                   <button class="overlay-btn is-secondary" type="button" id="result-continue-btn">CONTINUE FREEPLAY</button>
                   <button class="overlay-btn is-primary" type="button" id="result-level2-btn" hidden>ENTER LEVEL 2</button>
+                  <button class="overlay-btn is-primary" type="button" id="result-level3-btn" hidden>ENTER LEVEL 3</button>
                 </div>
               </div>
             </div>
