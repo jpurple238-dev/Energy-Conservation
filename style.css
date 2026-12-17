@@ -369,6 +369,21 @@ h1 {
   backdrop-filter: blur(6px);
 }
 
+.emergency-warning:not([hidden]) {
+  animation: emergency-pulse .8s ease-in-out infinite alternate;
+}
+
+@keyframes emergency-pulse {
+  from {
+    border-color: rgba(239, 124, 92, .48);
+    box-shadow: 0 0 12px rgba(235, 95, 76, .12);
+  }
+  to {
+    border-color: rgba(255, 174, 126, .9);
+    box-shadow: 0 0 26px rgba(235, 95, 76, .38);
+  }
+}
+
 .emergency-warning[hidden] {
   display: none;
 }

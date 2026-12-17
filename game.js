@@ -245,6 +245,9 @@ const game = {
     failureUntil: 0,
     efficiencySwitches: 0,
     maintenanceTimer: 0,
+    activeEmergency: null,
+    nextEmergencyAt: 10,
+    emergencyResponseTimer: 0,
   },
 };
 
@@ -254,10 +257,11 @@ function resetLevel1(showBriefing = true) {
   sceneTitle.textContent = "Keep the lights alive.";
   environmentPanel.hidden = true;
   challengePanel.hidden = true;
-  challengePanel.hidden = true;
   document.querySelectorAll("[data-system=\"temperature\"], [data-system=\"ventilation\"]")
     .forEach((button) => { button.hidden = true; });
   game.level.currentLevel = 1;
+  game.level.activeEmergency = null;
+  game.level.emergencyFailure = null;
   game.elapsed = 0;
   game.lastTimerSecond = -1;
   game.lastHudSecond = -1;
@@ -320,6 +324,10 @@ function resetLevel2(showBriefing = true) {
   game.level.shortageActive = false;
   game.level.rechargeAvailable = false;
   game.level.rechargeCollected = false;
+  game.level.activeEmergency = null;
+  game.level.emergencyFailure = null;
+  game.level.nextEmergencyAt = 10;
+  game.level.emergencyResponseTimer = 0;
   game.level.maintenanceRequired = false;
   game.level.maintenanceComplete = false;
   game.level.maintenanceTimer = 0;
@@ -459,6 +467,7 @@ function areSurvivalConditionsMet() {
       !game.systems.communications.active &&
       game.environment.temperature >= 14 &&
       game.environment.airQuality >= 85 &&
+      game.level.activeEmergency === null &&
       game.level.emergencyFailure === null;
   }
   if (game.level.currentLevel === 2) {
@@ -609,6 +618,11 @@ function renderMissionBanner() {
     survivalHoldLabel.textContent = `${holdSeconds} / ${LEVEL3_RESCUE_GOAL}s`;
     missionProgressFill.style.width = `${percent.toFixed(1)}%`;
     missionProgressBar.setAttribute("aria-valuenow", String(holdSeconds));
+    if (level.activeEmergency) {
+      missionBanner.classList.add("is-warning");
+      missionStepBadge.textContent = `URGENT · ${level.activeEmergency.label}`;
+      missionInstruction.textContent = level.activeEmergency.message;
+    }
     missionChecklist.innerHTML =
       `<span class="mission-check-item ${game.systems.oxygen.active && game.systems.security.active ? "is-done" : "is-alert"}">${game.systems.oxygen.active && game.systems.security.active ? "✓" : "!"} Life Support</span>` +
       `<span class="mission-check-item ${game.systems.lighting.active ? "is-done" : "is-alert"}">${game.systems.lighting.active ? "✓" : "!"} Lighting</span>` +
@@ -1028,6 +1042,80 @@ function showResultOverlay(won) {
   renderMissionBanner();
 }
 
+function startLevel3Emergency() {
+  const types = ["battery", "oxygen", "temperature", "communications"];
+  const type = types[Math.floor(Math.random() * types.length)];
+  const emergency = {
+    type,
+    until: game.elapsed + 9,
+    startedAt: game.elapsed,
+  };
+
+  if (type === "battery") {
+    emergency.label = "SUDDEN BATTERY DRAIN";
+    emergency.message = "URGENT: Battery surge detected. Shut down Heating and Communications.";
+    game.energy = Math.max(0, game.energy - 8);
+  } else if (type === "oxygen") {
+    emergency.label = "OXYGEN SYSTEM FAILURE";
+    emergency.message = "URGENT: Oxygen generator offline. Reactivate Oxygen immediately.";
+    game.systems.oxygen.active = false;
+  } else if (type === "temperature") {
+    emergency.label = "TEMPERATURE EMERGENCY";
+    emergency.message = "URGENT: Thermal spike detected. Activate Heating and Temperature Control.";
+  } else {
+    emergency.label = "COMMUNICATIONS INTERRUPTED";
+    emergency.message = "URGENT: Comms link unstable. Keep Communications offline.";
+    game.systems.communications.active = false;
+  }
+
+  game.level.activeEmergency = emergency;
+  game.level.emergencyResponseTimer = 0;
+  game.feedback = emergency.message;
+  updateHud();
+}
+
+function resolveLevel3Emergency(deltaTime) {
+  const emergency = game.level.activeEmergency;
+  if (!emergency) return;
+
+  let resolved = false;
+  if (emergency.type === "battery") {
+    if (!game.systems.heating.active && !game.systems.communications.active) {
+      game.level.emergencyResponseTimer += deltaTime;
+      if (game.level.emergencyResponseTimer >= 2) resolved = true;
+    } else {
+      game.level.emergencyResponseTimer = 0;
+    }
+  } else if (emergency.type === "oxygen") {
+    resolved = game.systems.oxygen.active;
+  } else if (emergency.type === "temperature") {
+    resolved = game.systems.heating.active &&
+      game.systems.temperature.active &&
+      game.environment.temperature >= 14 &&
+      game.environment.temperature <= 24;
+  } else if (emergency.type === "communications") {
+    if (!game.systems.communications.active) {
+      game.level.emergencyResponseTimer += deltaTime;
+      if (game.level.emergencyResponseTimer >= 3) resolved = true;
+    } else {
+      game.systems.communications.active = false;
+      game.feedback = "COMMUNICATIONS INTERRUPTED · SWITCH REMAINS OFF";
+    }
+  }
+
+  if (resolved || game.elapsed >= emergency.until) {
+    if (resolved) {
+      game.conservationCredits += 2;
+      game.feedback = `${emergency.label} · EMERGENCY CONTROLLED · +2 CREDITS`;
+    } else {
+      game.feedback = `${emergency.label} · RESPONSE WINDOW CLOSED`;
+    }
+    game.level.activeEmergency = null;
+    game.level.emergencyResponseTimer = 0;
+    game.level.nextEmergencyAt = game.elapsed + 11 + Math.random() * 8;
+  }
+}
+
 function update(deltaTime) {
   game.visualTime += deltaTime;
   if (isSimulationPaused()) {
@@ -1043,20 +1131,16 @@ function update(deltaTime) {
       (elapsed >= 24 && elapsed < 31) ||
       (elapsed >= 43 && elapsed < 50);
 
-    if (elapsed >= 18 && elapsed < 22 && game.level.emergencyFailure === null) {
-      game.level.emergencyFailure = "lighting";
-      game.systems.lighting.active = false;
-      game.feedback = "TIME-SENSITIVE FAILURE · REACTIVATE LIGHTING";
+    if (!game.level.activeEmergency && elapsed >= game.level.nextEmergencyAt) {
+      startLevel3Emergency();
     }
-    if (elapsed >= 22 && elapsed < 36 && game.level.emergencyFailure === "lighting") {
-      // Lighting must be restored manually before the rescue hold can resume.
-    }
-    if (elapsed >= 36 && elapsed < 40 && game.level.emergencyFailure === "lighting") {
-      game.level.emergencyFailure = null;
-    }
+    resolveLevel3Emergency(deltaTime);
 
-    const temperatureTarget = game.systems.heating.active &&
-      game.systems.temperature.active ? 18 : 12;
+    const emergency = game.level.activeEmergency;
+    const temperatureTarget =
+      emergency && emergency.type === "temperature"
+        ? (Math.sin(elapsed * 1.7) > 0 ? 28 : 7)
+        : (game.systems.heating.active && game.systems.temperature.active ? 18 : 12);
     const airTarget = game.systems.oxygen.active &&
       game.systems.ventilation.active ? 96 : 70;
     game.environment.temperature +=
@@ -1104,7 +1188,10 @@ function update(deltaTime) {
   );
   const pressureDrain =
     game.level.currentLevel === 2 && game.level.shortageActive ? 1.5 :
-    game.level.currentLevel === 3 && game.level.shortageActive ? 2.2 : 0;
+    game.level.currentLevel === 3 && game.level.shortageActive ? 2.2 :
+    game.level.currentLevel === 3 &&
+      game.level.activeEmergency &&
+      game.level.activeEmergency.type === "battery" ? 3.5 : 0;
   game.energy = Math.max(0, game.energy - (activeDrain + pressureDrain) * deltaTime / 60);
 
   if (game.level.currentLevel === 2) {
@@ -1243,6 +1330,15 @@ function toggleSystem(id) {
       game.feedback = "COMMS SHUT DOWN · +1 EFFICIENCY CREDIT";
     }
   } else if (game.energy >= system.startupCost) {
+    if (game.level.currentLevel === 3 &&
+        game.level.activeEmergency &&
+        game.level.activeEmergency.type === "communications" &&
+        id === "communications") {
+      game.feedback = "COMMUNICATIONS INTERRUPTED · KEEP THE LINK OFF";
+      updateHud();
+      updateNearbySystem();
+      return;
+    }
     system.active = true;
     game.energy = Math.max(0, game.energy - system.startupCost);
     game.feedback = `${system.name} ONLINE · ${system.startupCost} kWh STARTUP COST`;
@@ -1728,6 +1824,29 @@ function getGuidedTargets() {
   }
 
   if (level.currentLevel === 3) {
+    if (level.activeEmergency) {
+      const emergency = level.activeEmergency;
+      if (emergency.type === "battery") {
+        if (game.systems.heating.active) {
+          targets.push({ id: "heating", action: "CUT POWER", tone: "amber" });
+        }
+        if (game.systems.communications.active) {
+          targets.push({ id: "communications", action: "CUT POWER", tone: "amber" });
+        }
+      } else if (emergency.type === "oxygen") {
+        targets.push({ id: "oxygen", action: "REACTIVATE", tone: "teal" });
+      } else if (emergency.type === "temperature") {
+        if (!game.systems.heating.active) {
+          targets.push({ id: "heating", action: "HEAT ON", tone: "teal" });
+        }
+        if (!game.systems.temperature.active) {
+          targets.push({ id: "temperature", action: "TEMP ON", tone: "teal" });
+        }
+      } else if (emergency.type === "communications") {
+        targets.push({ id: "communications", action: "KEEP OFF", tone: "amber" });
+      }
+      return targets;
+    }
     ["oxygen", "lighting", "security"].forEach((id) => {
       if (!game.systems[id].active) {
         targets.push({ id, action: "CRITICAL", tone: "teal" });
@@ -1902,15 +2021,18 @@ function updateHud() {
       ? `${game.systems[game.level.failureId].shortName} OFF`
       : "NONE";
   } else if (game.level.currentLevel === 3) {
-    challengeStatus.textContent = game.level.shortageActive
-      ? "EMERGENCY SHORTAGE"
-      : "RESCUE MONITORING";
+    if (game.level.activeEmergency) {
+      challengeStatus.textContent = `EMERGENCY · ${game.level.activeEmergency.label}`;
+      failureIndicator.textContent = "ACTIVE";
+    } else {
+      challengeStatus.textContent = game.level.shortageActive
+        ? "EMERGENCY SHORTAGE"
+        : "RESCUE MONITORING";
+      failureIndicator.textContent = "NONE";
+    }
     rechargeIndicator.textContent = "NO RECHARGE";
     rechargeBtn.hidden = true;
     maintenanceIndicator.textContent = "RESCUE PRIORITY";
-    failureIndicator.textContent = game.level.emergencyFailure
-      ? `${game.systems[game.level.emergencyFailure].shortName} OFF`
-      : "NONE";
   }
   temperatureIndicator.textContent = `${Math.round(game.environment.temperature)}°C`;
   airIndicator.textContent = `${Math.round(game.environment.airQuality)}%`;
@@ -1918,6 +2040,9 @@ function updateHud() {
   airIndicator.className = game.environment.airQuality >= 90 ? "is-stable" : "is-warning";
 
   const warnings = [];
+  if (game.level.currentLevel === 3 && game.level.activeEmergency) {
+    warnings.push(game.level.activeEmergency.message);
+  }
   if (batteryPercent <= 20) warnings.push(`LOW ENERGY · ${batteryPercent}% REMAINING`);
   const offlineCritical = Object.values(game.systems)
     .filter((system) => system.critical && !system.active)
